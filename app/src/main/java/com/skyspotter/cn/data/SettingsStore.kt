@@ -86,7 +86,9 @@ class SettingsStore(context: Context) {
                 ?.toSet() ?: setOf("B-919A", "B-2002", "B-2006", "A388", "B748"),
             demoSimulationMode = prefs.getBoolean("demo_sim", false),
             customAdsbEndpoint = prefs.getString("custom_adsb_url", "") ?: "",
-            customForecastFeedUrl = prefs.getString("custom_forecast_url", "") ?: ""
+            customForecastFeedUrl = prefs.getString("custom_forecast_url", "") ?: "",
+            autoCheckUpdates = prefs.getBoolean("auto_check_updates", true),
+            skippedUpdateVersion = prefs.getString("skipped_update_ver", "") ?: ""
         )
     }
 
@@ -124,6 +126,8 @@ class SettingsStore(context: Context) {
             .putBoolean("demo_sim", s.demoSimulationMode)
             .putString("custom_adsb_url", s.customAdsbEndpoint)
             .putString("custom_forecast_url", s.customForecastFeedUrl)
+            .putBoolean("auto_check_updates", s.autoCheckUpdates)
+            .putString("skipped_update_ver", s.skippedUpdateVersion)
             .apply()
     }
 }

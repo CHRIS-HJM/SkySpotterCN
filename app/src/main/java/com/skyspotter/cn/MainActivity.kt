@@ -17,6 +17,9 @@ import androidx.compose.runtime.*
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.skyspotter.cn.data.AppReleaseInfo
+import com.skyspotter.cn.data.AppUpdater
+import com.skyspotter.cn.data.UpdateCheckResult
 import com.skyspotter.cn.model.AirportCatalog
 import com.skyspotter.cn.model.RarityTier
 import com.skyspotter.cn.model.ThemeMode
@@ -30,6 +33,8 @@ class MainActivity : ComponentActivity() {
 
     private var pendingSoundPickTier: RarityTier? = null
     private val openForecastRequested = mutableStateOf(false)
+    private val availableUpdateState = mutableStateOf<AppReleaseInfo?>(null)
+    private val showUpdateDialogState = mutableStateOf<AppReleaseInfo?>(null)
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -83,6 +88,18 @@ class MainActivity : ComponentActivity() {
 
         repo.ensurePollingStarted()
         lifecycleScope.launch { forecastRepo.refreshForecasts(triggerNotifications = true) }
+        if (app.settingsStore.settings.value.autoCheckUpdates) {
+            lifecycleScope.launch {
+                val res = AppUpdater.checkForUpdate(this@MainActivity)
+                if (res is UpdateCheckResult.UpdateAvailable) {
+                    availableUpdateState.value = res.release
+                    val skipped = app.settingsStore.settings.value.skippedUpdateVersion
+                    if (skipped != res.release.versionName) {
+                        showUpdateDialogState.value = res.release
+                    }
+                }
+            }
+        }
         handleIntentFocus(intent)
         requestNotificationPermissionIfNeeded()
         if (app.settingsStore.settings.value.backgroundLockScreenCard) {
@@ -95,6 +112,8 @@ class MainActivity : ComponentActivity() {
             val uiState by repo.state.collectAsStateWithLifecycle()
             val forecastState by forecastRepo.state.collectAsStateWithLifecycle()
             val shouldOpenForecast by openForecastRequested
+            val availableUpdate by availableUpdateState
+            val activeUpdateDialog by showUpdateDialogState
 
             val systemDark = isSystemInDarkTheme()
             val isDark = when (settings.themeMode) {
@@ -118,6 +137,16 @@ class MainActivity : ComponentActivity() {
                     forecastState = forecastState,
                     settings = settings,
                     soundManager = app.soundManager,
+                    availableUpdate = availableUpdate,
+                    activeUpdateDialog = activeUpdateDialog,
+                    onOpenUpdateDialog = { release ->
+                        availableUpdateState.value = release
+                        showUpdateDialogState.value = release
+                    },
+                    onDismissUpdateDialog = { showUpdateDialogState.value = null },
+                    onSkipUpdateVersion = { ver ->
+                        app.settingsStore.update { it.copy(skippedUpdateVersion = ver) }
+                    },
                     initialOpenForecast = shouldOpenForecast,
                     onConsumeOpenForecast = { openForecastRequested.value = false },
                     onUpdateSettings = { transform -> app.settingsStore.update(transform) },

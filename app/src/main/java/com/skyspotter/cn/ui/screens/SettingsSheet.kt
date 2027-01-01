@@ -1,5 +1,6 @@
 package com.skyspotter.cn.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -20,19 +22,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.skyspotter.cn.data.AppReleaseInfo
+import com.skyspotter.cn.data.AppUpdater
+import com.skyspotter.cn.data.UpdateCheckResult
 import com.skyspotter.cn.model.*
 import com.skyspotter.cn.notification.SoundManager
 import com.skyspotter.cn.ui.components.*
 import com.skyspotter.cn.ui.theme.LocalApplePalette
+import kotlinx.coroutines.launch
 
 @Composable
 fun SettingsSheet(
     settings: AppSettings,
     soundManager: SoundManager,
+    availableUpdate: AppReleaseInfo?,
+    onOpenUpdateDialog: (AppReleaseInfo) -> Unit,
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
     onToggleBackgroundCard: (Boolean) -> Unit,
     onPickCustomAudioForTier: (RarityTier) -> Unit,
@@ -40,8 +49,14 @@ fun SettingsSheet(
     onRefreshNow: () -> Unit
 ) {
     val palette = LocalApplePalette.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val currentVersion = remember(context) { AppUpdater.currentVersionName(context) }
+
     var expandedSoundTier by remember { mutableStateOf<RarityTier?>(null) }
     var showFeedbackDialog by remember { mutableStateOf(false) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var updateStatusHint by remember { mutableStateOf<String?>(null) }
     var newWatchInput by remember { mutableStateOf("") }
     var customTileDraft by remember(settings.customTileUrl) { mutableStateOf(settings.customTileUrl) }
     var customAdsbDraft by remember(settings.customAdsbEndpoint) { mutableStateOf(settings.customAdsbEndpoint) }
@@ -604,9 +619,96 @@ fun SettingsSheet(
             }
         }
 
-        // 8. Feedback & About
-        AppleSectionHeader("关于与反馈")
+        // 8. Updates, Feedback & About
+        AppleSectionHeader("更新与反馈")
         AppleSectionCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !isCheckingUpdate) {
+                        if (availableUpdate != null) {
+                            onOpenUpdateDialog(availableUpdate)
+                        } else {
+                            isCheckingUpdate = true
+                            updateStatusHint = null
+                            scope.launch {
+                                when (val res = AppUpdater.checkForUpdate(context)) {
+                                    is UpdateCheckResult.UpdateAvailable -> {
+                                        updateStatusHint = "发现新版本 v${res.release.versionName}"
+                                        onOpenUpdateDialog(res.release)
+                                    }
+                                    is UpdateCheckResult.UpToDate -> {
+                                        updateStatusHint = "已是最新版本 (v${res.currentVersion})"
+                                        Toast.makeText(context, "当前已是最新版本 v${res.currentVersion}", Toast.LENGTH_SHORT).show()
+                                    }
+                                    is UpdateCheckResult.Error -> {
+                                        updateStatusHint = res.message
+                                        Toast.makeText(context, res.message, Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                                isCheckingUpdate = false
+                            }
+                        }
+                    }
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "检查软件更新",
+                        color = palette.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Normal
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = when {
+                            isCheckingUpdate -> "正在连接 GitHub 检查最新版本..."
+                            availableUpdate != null -> "发现新版本 v${availableUpdate.versionName}，点按立即更新"
+                            !updateStatusHint.isNullOrBlank() -> updateStatusHint!!
+                            else -> "当前版本 v$currentVersion · 检测 GitHub 最新发行版"
+                        },
+                        color = if (availableUpdate != null) palette.accent else palette.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                if (isCheckingUpdate) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = palette.accent
+                    )
+                } else if (availableUpdate != null) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(palette.accent.copy(alpha = 0.16f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "有新版",
+                            color = palette.accent,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "检查更新",
+                        tint = palette.textTertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            AppleHairline()
+            AppleToggleRow(
+                title = "启动时自动检查更新",
+                subtitle = "开启后进入软件自动静默检测新版本，发现更新时提醒",
+                checked = settings.autoCheckUpdates,
+                onCheckedChange = { v -> onUpdate { it.copy(autoCheckUpdates = v) } }
+            )
+            AppleHairline()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -647,7 +749,7 @@ fun SettingsSheet(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "天际雷达 · v1.1.1",
+                text = "天际雷达 · v$currentVersion",
                 color = palette.textTertiary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium

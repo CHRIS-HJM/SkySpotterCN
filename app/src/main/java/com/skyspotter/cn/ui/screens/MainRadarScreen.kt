@@ -22,10 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.skyspotter.cn.data.AppReleaseInfo
+import com.skyspotter.cn.data.AppUpdater
 import com.skyspotter.cn.data.CoordTransform
 import com.skyspotter.cn.data.ForecastUiState
 import com.skyspotter.cn.data.RadarUiState
@@ -41,6 +44,11 @@ fun MainRadarScreen(
     forecastState: ForecastUiState,
     settings: AppSettings,
     soundManager: SoundManager,
+    availableUpdate: AppReleaseInfo?,
+    activeUpdateDialog: AppReleaseInfo?,
+    onOpenUpdateDialog: (AppReleaseInfo) -> Unit,
+    onDismissUpdateDialog: () -> Unit,
+    onSkipUpdateVersion: (String) -> Unit,
     initialOpenForecast: Boolean,
     onConsumeOpenForecast: () -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
@@ -270,14 +278,29 @@ fun MainRadarScreen(
 
                 Spacer(Modifier.width(6.dp))
 
-                // Settings & Switches button
-                FloatingCircleButton(onClick = { showSettingsSheet = true }) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = "开关与设置",
-                        tint = palette.textPrimary,
-                        modifier = Modifier.size(19.dp)
-                    )
+                // Settings & Switches button (with subtle update dot if a new version is available)
+                Box {
+                    FloatingCircleButton(
+                        onClick = { showSettingsSheet = true },
+                        isActive = availableUpdate != null
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "开关与设置",
+                            tint = palette.textPrimary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    if (availableUpdate != null) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = (-2).dp, y = 2.dp)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(palette.accent)
+                        )
+                    }
                 }
             }
 
@@ -540,6 +563,11 @@ fun MainRadarScreen(
             SettingsSheet(
                 settings = settings,
                 soundManager = soundManager,
+                availableUpdate = availableUpdate,
+                onOpenUpdateDialog = { release ->
+                    showSettingsSheet = false
+                    onOpenUpdateDialog(release)
+                },
                 onUpdate = onUpdateSettings,
                 onToggleBackgroundCard = onToggleBackgroundCard,
                 onPickCustomAudioForTier = onPickCustomAudioForTier,
@@ -550,6 +578,18 @@ fun MainRadarScreen(
                 }
             )
         }
+    }
+
+    // In-App Update Modal Dialog
+    if (activeUpdateDialog != null) {
+        val ctx = LocalContext.current
+        val currentVersion = remember(ctx) { AppUpdater.currentVersionName(ctx) }
+        UpdateDialog(
+            currentVersion = currentVersion,
+            release = activeUpdateDialog,
+            onDismiss = onDismissUpdateDialog,
+            onSkipVersion = onSkipUpdateVersion
+        )
     }
 }
 

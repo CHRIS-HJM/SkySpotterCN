@@ -181,5 +181,7 @@ data class AppSettings(
     val watchedIdentifiers: Set<String> = setOf("B-919A", "B-2002", "B-2006", "A388", "B748"),
     val demoSimulationMode: Boolean = false,
     val customAdsbEndpoint: String = "",
-    val customForecastFeedUrl: String = ""
+    val customForecastFeedUrl: String = "",
+    val autoCheckUpdates: Boolean = true,
+    val skippedUpdateVersion: String = ""
 )
