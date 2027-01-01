@@ -453,7 +453,6 @@ class RareForecastClient {
                     combined.contains(key, ignoreCase = true)
                 )
         }
-        if (matchesWatch) tier = RarityTier.MYTHIC
 
         // 4. Estimate planned arrival window (days ahead)
         val (daysAhead, dateLabel) = extractPlannedWindow(combined, entry.explicitDaysAhead, nowMs)

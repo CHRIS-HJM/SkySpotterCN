@@ -1,11 +1,11 @@
 {
-  "versionName": "1.3.0",
-  "versionCode": 6,
-  "title": "天际雷达 v1.3.0",
-  "releaseNotes": "1. 新增航司名称与客机/货机识别：内置国内外 150+ 客运、货运、公务及军政机构数据，卡片、列表与锁屏实时展示所属航司与「客机 / 货机 / 公务机 / 专机 / 军机 / 特种」标识。\n2. 升级五档稀有度与红色顶档：红（世界瞩目） > 金（超级稀有） > 紫（稀有） > 蓝（少见） > 灰（常见）。红色档涵盖安-124、A330-743L、747-400LCF、公开大型军用运输机/特种军机、政要专机、原型试飞机及自选「特别关注」飞机，支持「仅红」筛选与独立红档提醒音效。\n3. 重写本机原机实拍图：严格按注册号与 ICAO24 编号检索该架飞机本机真实照片（Planespotters / JetPhotos）；未收录原机照片时自动隐藏，不再展示无关的同型号其他航司图片。\n4. 优化软件内更新弹窗，清晰展示每次版本的更新说明。",
-  "releasePageUrl": "https://github.com/CHRIS-HJM/SkySpotterCN/releases/tag/v1.3.0",
-  "apkUrl": "https://github.com/CHRIS-HJM/SkySpotterCN/releases/download/v1.3.0/SkySpotterCN-v1.3.0.apk",
-  "apkSizeBytes": 18146743,
+  "versionName": "1.4.0",
+  "versionCode": 7,
+  "title": "天际雷达 v1.4.0",
+  "releaseNotes": "1. 修正货机与客机稀有度分级：取消默认关注列表将 747-8F 货机误标为红色的逻辑，常规商业货机（747F / 777F / 767F / 757F / A300F 等）与稀有客机拆开评级，红档（世界瞩目）严格仅保留军用重型特种机、政要专机、试飞原型机及安-124/大白鲸/Dreamlifter 等极少数特种巨无霸。\n2. 新增起降机场中文航线展示：内置国内外 170+ 客运与货运枢纽机场中文名，点击飞机卡片可直观查看「起飞机场 → 目的地机场」及三字码，列表与锁屏同步显示中文航线。\n3. 新增稀有度权重自定义与反馈：在飞机详情卡片点击「权重/反馈」或在设置进入「自定义机型稀有度权重」，可按「机型 + 客机/货机」独立调整颜色（如 747 货机调蓝、747 客机调金/紫）并实时生效，同时支持一键反馈权重偏高或偏低给作者。",
+  "releasePageUrl": "https://github.com/CHRIS-HJM/SkySpotterCN/releases/tag/v1.4.0",
+  "apkUrl": "https://github.com/CHRIS-HJM/SkySpotterCN/releases/download/v1.4.0/SkySpotterCN-v1.4.0.apk",
+  "apkSizeBytes": 17916702,
   "cnApkUrls": [],
   "mirrorPrefixes": [
     "https://hk.gh-proxy.com/",

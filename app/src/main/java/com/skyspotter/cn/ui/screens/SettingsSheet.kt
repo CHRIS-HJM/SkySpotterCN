@@ -42,6 +42,7 @@ fun SettingsSheet(
     soundManager: SoundManager,
     availableUpdate: AppReleaseInfo?,
     onOpenUpdateDialog: (AppReleaseInfo) -> Unit,
+    onOpenWeightManager: () -> Unit,
     onUpdate: ((AppSettings) -> AppSettings) -> Unit,
     onToggleBackgroundCard: (Boolean) -> Unit,
     onPickCustomAudioForTier: (RarityTier) -> Unit,
@@ -444,10 +445,49 @@ fun SettingsSheet(
             }
         }
 
-        // 6. Custom Watched List
-        AppleSectionHeader("自选特别关注（自动升格为红色并优先上锁屏）")
+        // 6. Custom Rarity Weight Tuning & Watchlist
+        AppleSectionHeader("稀有度权重自定义与特别关注")
         AppleSectionCard {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenWeightManager)
+                    .padding(horizontal = 16.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = "自定义机型稀有度权重",
+                        color = palette.textPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Normal
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (settings.customRarityOverrides.isEmpty()) {
+                            "按客机 / 货机分别调整档位（例如 747 货机调蓝、747 客机调金）"
+                        } else {
+                            "已自定义 ${settings.customRarityOverrides.size} 项机型权重 · 点按管理或恢复默认"
+                        },
+                        color = if (settings.customRarityOverrides.isNotEmpty()) palette.accent else palette.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = "管理稀有度权重",
+                    tint = palette.textTertiary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            AppleHairline()
             Column(Modifier.padding(14.dp)) {
+                Text(
+                    text = "特别关注（加 ★ 标记并优先推送与上锁屏，不篡改客观稀有度颜色）",
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -506,8 +546,8 @@ fun SettingsSheet(
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(palette.mythic.copy(alpha = 0.14f))
-                                    .border(0.5.dp, palette.mythic.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                    .background(palette.legendary.copy(alpha = 0.14f))
+                                    .border(0.5.dp, palette.legendary.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
                                     .clickable {
                                         onUpdate { it.copy(watchedIdentifiers = it.watchedIdentifiers - item) }
                                         onRefreshNow()
@@ -517,7 +557,7 @@ fun SettingsSheet(
                             ) {
                                 Text(
                                     text = "★ $item",
-                                    color = palette.mythic,
+                                    color = palette.legendary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -525,7 +565,7 @@ fun SettingsSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "移除",
-                                    tint = palette.mythic,
+                                    tint = palette.legendary,
                                     modifier = Modifier.size(13.dp)
                                 )
                             }

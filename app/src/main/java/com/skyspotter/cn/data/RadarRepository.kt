@@ -92,7 +92,41 @@ class RadarRepository(
             if (clean in next) next.remove(clean) else next.add(clean)
             s.copy(watchedIdentifiers = next)
         }
-        triggerRefresh(resetIfFocusChanged = false)
+        reapplyRarityLocally()
+    }
+
+    /**
+     * Instantly re-evaluates rarity & sorting for all currently displayed aircraft in memory
+     * whenever the user edits custom rarity weights or watchlist — zero network wait.
+     */
+    fun reapplyRarityLocally() {
+        val settings = settingsStore.settings.value
+        val airport = AirportCatalog.byIata(settings.selectedAirportIata)
+        _state.update { cur ->
+            if (cur.aircraft.isEmpty()) return@update cur
+            val updated = cur.aircraft.map { ac ->
+                val isMilOrGov = ac.role == AircraftRole.MILITARY || ac.role == AircraftRole.GOVERNMENT_VIP
+                val newRarity = RarityDatabase.assess(
+                    registration = ac.registration,
+                    typeCode = ac.typeCode,
+                    callsign = ac.callsign,
+                    watchedIdentifiers = settings.watchedIdentifiers,
+                    role = ac.role,
+                    isMilitaryOrGov = isMilOrGov,
+                    customRarityOverrides = settings.customRarityOverrides
+                )
+                ac.copy(rarity = newRarity)
+            }.sortedWith(
+                compareByDescending<Aircraft> { it.rarity.tier.rank }
+                    .thenBy { if (it.isAtFocusAirport) 0 else if (it.isApproachingFocus) 1 else 2 }
+                    .thenBy { it.etaMinutesToFocus ?: 9999 }
+                    .thenBy { it.distanceToFocusKm }
+            )
+            cur.copy(aircraft = updated)
+        }
+        if (settings.backgroundLockScreenCard) {
+            notifier.updateLockScreenCard(_state.value, settings, airport)
+        }
     }
 
     /**
@@ -153,6 +187,7 @@ class RadarRepository(
             centerLon = centerLon,
             focusAirport = airport,
             watchedIdentifiers = settings.watchedIdentifiers,
+            customRarityOverrides = settings.customRarityOverrides,
             demoSimulation = settings.demoSimulationMode,
             customEndpoint = settings.customAdsbEndpoint
         )

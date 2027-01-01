@@ -305,12 +305,12 @@ fun FeedbackDialog(
     }
 }
 
-private fun copyToClipboard(context: Context, label: String, text: String) {
+internal fun copyToClipboard(context: Context, label: String, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
-private fun openAuthorQq(context: Context, hasDraft: Boolean) {
+internal fun openAuthorQq(context: Context, hasDraft: Boolean) {
     val uris = listOf(
         "mqqwpa://im/chat?chat_type=wpa&uin=$AUTHOR_QQ&version=1&src_type=web",
         "mqqapi://card/show_pslcard?src_type=internal&version=1&uin=$AUTHOR_QQ&card_type=person&source=qrcode"

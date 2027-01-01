@@ -21,6 +21,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +53,8 @@ fun MainRadarScreen(
     initialOpenForecast: Boolean,
     onConsumeOpenForecast: () -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+    onSetRarityOverride: (typeCode: String, scope: RarityRoleScope, tier: RarityTier?) -> Unit,
+    onClearAllRarityOverrides: () -> Unit,
     onSelectAircraft: (String?) -> Unit,
     onPinLockScreen: (String?) -> Unit,
     onToggleWatch: (String) -> Unit,
@@ -71,6 +74,8 @@ fun MainRadarScreen(
     var showAirportSheet by remember { mutableStateOf(false) }
     var showForecastSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var showWeightManagerSheet by remember { mutableStateOf(false) }
+    var weightDialogAircraft by remember { mutableStateOf<Aircraft?>(null) }
     var showQuickFilter by remember { mutableStateOf(false) }
     var arrivalsExpanded by remember { mutableStateOf(false) }
     var cameraCommand by remember { mutableStateOf<CameraCommand?>(null) }
@@ -474,6 +479,9 @@ fun MainRadarScreen(
                             val key = ac.registration.ifBlank { ac.callsign }
                             onToggleWatch(key)
                         },
+                        onAdjustWeight = {
+                            weightDialogAircraft = ac
+                        },
                         onPinToLockScreen = {
                             if (!settings.backgroundLockScreenCard) {
                                 onToggleBackgroundCard(true)
@@ -571,6 +579,10 @@ fun MainRadarScreen(
                     showSettingsSheet = false
                     onOpenUpdateDialog(release)
                 },
+                onOpenWeightManager = {
+                    showSettingsSheet = false
+                    showWeightManagerSheet = true
+                },
                 onUpdate = onUpdateSettings,
                 onToggleBackgroundCard = onToggleBackgroundCard,
                 onPickCustomAudioForTier = onPickCustomAudioForTier,
@@ -581,6 +593,32 @@ fun MainRadarScreen(
                 }
             )
         }
+    }
+
+    // Custom Rarity Weight Manager Sheet
+    if (showWeightManagerSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showWeightManagerSheet = false },
+            containerColor = palette.groupedBackground,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = palette.textTertiary) }
+        ) {
+            RarityWeightManagerSheet(
+                settings = settings,
+                onSetOverride = onSetRarityOverride,
+                onClearAllOverrides = onClearAllRarityOverrides
+            )
+        }
+    }
+
+    // Per-Aircraft Weight Adjustment & Feedback Dialog
+    weightDialogAircraft?.let { target ->
+        val latest = uiState.aircraft.firstOrNull { it.hex == target.hex } ?: target
+        AircraftRarityWeightDialog(
+            aircraft = latest,
+            settings = settings,
+            onSetOverride = onSetRarityOverride,
+            onDismiss = { weightDialogAircraft = null }
+        )
     }
 
     // In-App Update Modal Dialog
@@ -643,6 +681,7 @@ private fun SelectedAircraftCard(
     isPinnedOnLockScreen: Boolean,
     onClose: () -> Unit,
     onToggleWatch: () -> Unit,
+    onAdjustWeight: () -> Unit,
     onPinToLockScreen: () -> Unit
 ) {
     val palette = LocalApplePalette.current
@@ -663,6 +702,22 @@ private fun SelectedAircraftCard(
             RolePill(role = aircraft.role)
             Spacer(Modifier.width(5.dp))
             StatusPill(status = aircraft.status)
+            if (aircraft.rarity.isCustomWeight) {
+                Spacer(Modifier.width(5.dp))
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(palette.accent.copy(alpha = 0.14f))
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = "已调权",
+                        color = palette.accent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
                 Icon(
@@ -698,14 +753,16 @@ private fun SelectedAircraftCard(
                     append(" · ")
                     append(aircraft.typeCode)
                 }
-                append(" · ")
-                append(aircraft.routeText)
             },
             color = palette.textSecondary,
             fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+
+        // Dedicated Origin -> Destination Route Strip (clear Chinese airport names + IATA codes)
+        Spacer(Modifier.height(9.dp))
+        RouteBannerStrip(aircraft = aircraft, accentColor = tierColor)
 
         // Strict exact-airframe real photo ONLY (renders nothing if this specific airframe has no photo)
         ExactAircraftPhotoView(
@@ -715,13 +772,13 @@ private fun SelectedAircraftCard(
             enabled = showOnlinePhoto,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 10.dp),
-            height = 132.dp,
+                .padding(top = 9.dp),
+            height = 124.dp,
             cornerRadius = 13.dp,
             compact = false
         )
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(9.dp))
 
         // Crisp 3-column flight telemetry (Tabular Numbers)
         Row(
@@ -755,17 +812,17 @@ private fun SelectedAircraftCard(
 
         Spacer(Modifier.height(10.dp))
 
-        // Two clean actions: Star Watch & Lock-Screen Card Pin
+        // Three crisp Apple-minimalist actions: Watch | Weight & Feedback | Lock-Screen Pin
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(11.dp))
                     .background(
-                        if (aircraft.rarity.isWatchedMatch) palette.mythic.copy(alpha = 0.16f)
+                        if (aircraft.rarity.isWatchedMatch) palette.legendary.copy(alpha = 0.16f)
                         else palette.surfaceElevated
                     )
                     .clickable(onClick = onToggleWatch)
@@ -776,21 +833,49 @@ private fun SelectedAircraftCard(
                 Icon(
                     imageVector = if (aircraft.rarity.isWatchedMatch) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = null,
-                    tint = if (aircraft.rarity.isWatchedMatch) palette.mythic else palette.textPrimary,
-                    modifier = Modifier.size(16.dp)
+                    tint = if (aircraft.rarity.isWatchedMatch) palette.legendary else palette.textPrimary,
+                    modifier = Modifier.size(15.dp)
                 )
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(4.dp))
                 Text(
-                    text = if (aircraft.rarity.isWatchedMatch) "已特别关注" else "特别关注",
-                    color = if (aircraft.rarity.isWatchedMatch) palette.mythic else palette.textPrimary,
-                    fontSize = 13.sp,
+                    text = if (aircraft.rarity.isWatchedMatch) "已关注" else "关注",
+                    color = if (aircraft.rarity.isWatchedMatch) palette.legendary else palette.textPrimary,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium
                 )
             }
 
             Row(
                 modifier = Modifier
-                    .weight(1.25f)
+                    .weight(1.1f)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(
+                        if (aircraft.rarity.isCustomWeight) palette.accent.copy(alpha = 0.14f)
+                        else palette.surfaceElevated
+                    )
+                    .clickable(onClick = onAdjustWeight)
+                    .padding(vertical = 9.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = null,
+                    tint = if (aircraft.rarity.isCustomWeight) palette.accent else palette.textPrimary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = "权重/反馈",
+                    color = if (aircraft.rarity.isCustomWeight) palette.accent else palette.textPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .weight(1.15f)
                     .clip(RoundedCornerShape(11.dp))
                     .background(if (isPinnedOnLockScreen) palette.accent else palette.surfaceElevated)
                     .clickable(onClick = onPinToLockScreen)
@@ -802,14 +887,110 @@ private fun SelectedAircraftCard(
                     imageVector = Icons.Rounded.LockClock,
                     contentDescription = null,
                     tint = if (isPinnedOnLockScreen) Color.White else palette.accent,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(15.dp)
                 )
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(4.dp))
                 Text(
-                    text = if (isPinnedOnLockScreen) "锁屏实时追踪中" else "固定到锁屏卡片",
+                    text = if (isPinnedOnLockScreen) "锁屏追踪中" else "锁屏卡片",
                     color = if (isPinnedOnLockScreen) Color.White else palette.accent,
-                    fontSize = 13.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RouteBannerStrip(
+    aircraft: Aircraft,
+    accentColor: Color
+) {
+    val palette = LocalApplePalette.current
+    val origCode = aircraft.originIata?.takeIf { it.isNotBlank() }
+    val destCode = aircraft.destIata?.takeIf { it.isNotBlank() }
+    val origName = aircraft.originAirportName ?: origCode ?: "起飞机场未知"
+    val destName = aircraft.destAirportName ?: destCode ?: "目的地未知"
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(palette.groupedBackground.copy(alpha = 0.72f))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "起飞机场",
+                color = palette.textTertiary,
+                fontSize = 10.sp
+            )
+            Spacer(Modifier.height(1.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = origName,
+                    color = if (origCode != null) palette.textPrimary else palette.textTertiary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (origCode != null && origName != origCode) {
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = origCode,
+                        style = tabularNumberStyle(11, FontWeight.Medium, palette.textSecondary)
+                    )
+                }
+            }
+        }
+
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Flight,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier
+                    .size(16.dp)
+                    .rotate(90f)
+            )
+            Text(
+                text = "→",
+                color = palette.textTertiary,
+                fontSize = 10.sp
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            horizontalAlignment = Alignment.End
+        ) {
+            Text(
+                text = "目的地机场",
+                color = palette.textTertiary,
+                fontSize = 10.sp
+            )
+            Spacer(Modifier.height(1.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (destCode != null && destName != destCode) {
+                    Text(
+                        text = destCode,
+                        style = tabularNumberStyle(11, FontWeight.Medium, palette.textSecondary)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    text = destName,
+                    color = if (destCode != null) palette.textPrimary else palette.textTertiary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

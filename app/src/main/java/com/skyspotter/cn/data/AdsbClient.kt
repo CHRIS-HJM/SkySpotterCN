@@ -33,12 +33,13 @@ class AdsbClient {
         centerLon: Double,
         focusAirport: Airport?,
         watchedIdentifiers: Set<String>,
+        customRarityOverrides: Map<String, RarityTier> = emptyMap(),
         demoSimulation: Boolean,
         customEndpoint: String = ""
     ): FetchResult = withContext(Dispatchers.IO) {
         if (demoSimulation) {
             return@withContext FetchResult(
-                aircraft = generateSimulatedAircraft(centerLat, centerLon, focusAirport, watchedIdentifiers),
+                aircraft = generateSimulatedAircraft(centerLat, centerLon, focusAirport, watchedIdentifiers, customRarityOverrides),
                 sourceLabel = "模拟雷达演练"
             )
         }
@@ -54,7 +55,8 @@ class AdsbClient {
                 centerLat = centerLat,
                 centerLon = centerLon,
                 focusAirport = focusAirport,
-                watchedIdentifiers = watchedIdentifiers
+                watchedIdentifiers = watchedIdentifiers,
+                customRarityOverrides = customRarityOverrides
             )
             if (customRes != null && customRes.aircraft.isNotEmpty()) {
                 return@withContext customRes
@@ -62,7 +64,7 @@ class AdsbClient {
         }
 
         // 2. Primary fast China-wide source (includes ground airport aircraft, airline ICAO, & full routes)
-        val fr24Res = fetchFromFr24(centerLat, centerLon, focusAirport, watchedIdentifiers)
+        val fr24Res = fetchFromFr24(centerLat, centerLon, focusAirport, watchedIdentifiers, customRarityOverrides)
         if (fr24Res != null) {
             return@withContext fr24Res
         }
@@ -79,7 +81,8 @@ class AdsbClient {
             centerLat = centerLat,
             centerLon = centerLon,
             focusAirport = focusAirport,
-            watchedIdentifiers = watchedIdentifiers
+            watchedIdentifiers = watchedIdentifiers,
+            customRarityOverrides = customRarityOverrides
         )
         if (adsbFiRes != null) {
             return@withContext adsbFiRes
@@ -96,7 +99,8 @@ class AdsbClient {
         centerLat: Double,
         centerLon: Double,
         focusAirport: Airport?,
-        watchedIdentifiers: Set<String>
+        watchedIdentifiers: Set<String>,
+        customRarityOverrides: Map<String, RarityTier>
     ): FetchResult? {
         return try {
             val latDelta = 1.9
@@ -126,7 +130,7 @@ class AdsbClient {
                     val key = keys.next()
                     val arr = root.optJSONArray(key) ?: continue
                     if (arr.length() < 15) continue
-                    parseFr24Array(key, arr, centerLat, centerLon, focusAirport, watchedIdentifiers)?.let {
+                    parseFr24Array(key, arr, centerLat, centerLon, focusAirport, watchedIdentifiers, customRarityOverrides)?.let {
                         list.add(it)
                     }
                 }
@@ -146,7 +150,8 @@ class AdsbClient {
         centerLat: Double,
         centerLon: Double,
         focusAirport: Airport?,
-        watchedIdentifiers: Set<String>
+        watchedIdentifiers: Set<String>,
+        customRarityOverrides: Map<String, RarityTier>
     ): Aircraft? {
         val lat = arr.optDouble(1, Double.NaN)
         val lon = arr.optDouble(2, Double.NaN)
@@ -191,7 +196,8 @@ class AdsbClient {
             centerLat = centerLat,
             centerLon = centerLon,
             focusAirport = focusAirport,
-            watchedIdentifiers = watchedIdentifiers
+            watchedIdentifiers = watchedIdentifiers,
+            customRarityOverrides = customRarityOverrides
         )
     }
 
@@ -201,12 +207,13 @@ class AdsbClient {
         centerLat: Double,
         centerLon: Double,
         focusAirport: Airport?,
-        watchedIdentifiers: Set<String>
+        watchedIdentifiers: Set<String>,
+        customRarityOverrides: Map<String, RarityTier>
     ): FetchResult? {
         return try {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "SkySpotterCN/1.3 (Android)")
+                .header("User-Agent", "SkySpotterCN/1.4 (Android)")
                 .build()
             http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return null
@@ -216,7 +223,7 @@ class AdsbClient {
                 val list = mutableListOf<Aircraft>()
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    parseAdsbObject(obj, centerLat, centerLon, focusAirport, watchedIdentifiers)?.let {
+                    parseAdsbObject(obj, centerLat, centerLon, focusAirport, watchedIdentifiers, customRarityOverrides)?.let {
                         list.add(it)
                     }
                 }
@@ -232,7 +239,8 @@ class AdsbClient {
         centerLat: Double,
         centerLon: Double,
         focusAirport: Airport?,
-        watchedIdentifiers: Set<String>
+        watchedIdentifiers: Set<String>,
+        customRarityOverrides: Map<String, RarityTier>
     ): Aircraft? {
         if (!obj.has("lat") || !obj.has("lon")) return null
         val lat = obj.optDouble("lat", Double.NaN)
@@ -284,7 +292,8 @@ class AdsbClient {
             centerLat = centerLat,
             centerLon = centerLon,
             focusAirport = focusAirport,
-            watchedIdentifiers = watchedIdentifiers
+            watchedIdentifiers = watchedIdentifiers,
+            customRarityOverrides = customRarityOverrides
         )
     }
 
@@ -310,7 +319,8 @@ class AdsbClient {
         centerLat: Double,
         centerLon: Double,
         focusAirport: Airport?,
-        watchedIdentifiers: Set<String>
+        watchedIdentifiers: Set<String>,
+        customRarityOverrides: Map<String, RarityTier>
     ): Aircraft {
         val distKm = CoordTransform.distanceKm(centerLat, centerLon, lat, lon)
         val bearingFromCenter = CoordTransform.bearingDeg(centerLat, centerLon, lat, lon)
@@ -345,7 +355,15 @@ class AdsbClient {
 
         val eta = if (isApproaching) estimateEtaMinutes(distKm, gs) else null
         val progress = if (isApproaching) estimateProgress(distKm) else null
-        val rarity = RarityDatabase.assess(reg, typeCode, callsign, watchedIdentifiers, role, isMilOrGov)
+        val rarity = RarityDatabase.assess(
+            registration = reg,
+            typeCode = typeCode,
+            callsign = callsign,
+            watchedIdentifiers = watchedIdentifiers,
+            role = role,
+            isMilitaryOrGov = isMilOrGov,
+            customRarityOverrides = customRarityOverrides
+        )
         val silhouette = RarityDatabase.classifySilhouette(typeCode, role)
 
         return Aircraft(
@@ -402,7 +420,8 @@ class AdsbClient {
         centerLat: Double,
         centerLon: Double,
         focusAirport: Airport?,
-        watchedIdentifiers: Set<String>
+        watchedIdentifiers: Set<String>,
+        customRarityOverrides: Map<String, RarityTier>
     ): List<Aircraft> {
         val elapsedSec = ((System.currentTimeMillis() - simStartMs) / 1000.0) % 900.0
         val destIata = focusAirport?.iata ?: "PVG"
@@ -430,11 +449,11 @@ class AdsbClient {
             SimSeed("simgnd3", "CES9192", "B-919A", "C919", "CES", destIata, "PEK", 265.0, 1.9, 2.0, 0, false, onGround = true),
             // RED (MYTHIC) world-renowned ultra-rare heavy transport
             SimSeed("sim008", "ADB392F", "UR-82008", "A124", "ADB", "ALA", destIata, 282.0, 172.0, 390.0, 24500, true),
-            // Approaching passenger & cargo rare aircraft
+            // Approaching passenger & cargo rare aircraft (including 747-8F freighter to verify cargo vs passenger split)
             SimSeed("sim004", "CSC8881", "B-301D", "A359", "CSC", "TFU", destIata, 258.0, 52.0, 295.0, 8900, true),
             SimSeed("sim005", "UAE302", "A6-EUX", "A388", "UAE", "DXB", destIata, 235.0, 165.0, 445.0, 25800, true),
             SimSeed("sim006", "DKH1301", "B-1115", "B789", "DKH", "HEL", destIata, 355.0, 118.0, 405.0, 19400, true),
-            SimSeed("sim007", "CKK201", "B-2076", "B77F", "CKK", "LAX", destIata, 202.0, 82.0, 350.0, 14500, true),
+            SimSeed("sim007", "CLX794", "LX-VCM", "B748", "CLX", "LUX", destIata, 202.0, 82.0, 350.0, 14500, true),
             SimSeed("sim009", "N650GA", "N650GA", "GLF6", "", "HND", destIata, 82.0, 60.0, 310.0, 10400, true),
             SimSeed("sim010", "FDX5811", "N884FD", "B77F", "FDX", "ANC", destIata, 48.0, 120.0, 395.0, 18500, true),
             SimSeed("sim011", "CES5103", "B-6923", "A321", "CES", "HGH", destIata, 215.0, 38.0, 260.0, 6800, true),
@@ -487,7 +506,8 @@ class AdsbClient {
                     centerLat = centerLat,
                     centerLon = centerLon,
                     focusAirport = focusAirport,
-                    watchedIdentifiers = watchedIdentifiers
+                    watchedIdentifiers = watchedIdentifiers,
+                    customRarityOverrides = customRarityOverrides
                 ).copy(isSimulated = true)
             }
         )

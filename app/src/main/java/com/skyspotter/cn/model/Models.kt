@@ -29,7 +29,35 @@ enum class AircraftRole(val label: String, val shortLabel: String) {
     GOVERNMENT_VIP("政要专机", "专机"),
     MILITARY("军用特种", "军机"),
     TEST_OR_SPECIAL("试飞/科研", "特种"),
-    UNKNOWN("通用航空", "通航")
+    UNKNOWN("通用航空", "通航");
+
+    fun toWeightScope(): RarityRoleScope = when (this) {
+        PASSENGER, UNKNOWN -> RarityRoleScope.PASSENGER
+        CARGO -> RarityRoleScope.CARGO
+        BIZJET -> RarityRoleScope.BIZJET
+        GOVERNMENT_VIP, MILITARY, TEST_OR_SPECIAL -> RarityRoleScope.SPECIAL
+    }
+}
+
+enum class RarityRoleScope(val label: String) {
+    PASSENGER("客机"),
+    CARGO("货机"),
+    BIZJET("公务机"),
+    SPECIAL("军/专/特种")
+}
+
+object RarityOverrideKey {
+    fun of(typeCode: String, scope: RarityRoleScope): String =
+        "${typeCode.trim().uppercase()}|${scope.name}"
+
+    fun parse(key: String): Pair<String, RarityRoleScope>? {
+        val parts = key.split("|")
+        if (parts.size != 2) return null
+        val tc = parts[0].trim().uppercase()
+        val scope = runCatching { RarityRoleScope.valueOf(parts[1]) }.getOrNull() ?: return null
+        if (tc.isEmpty()) return null
+        return tc to scope
+    }
 }
 
 enum class AircraftSilhouette {
@@ -90,7 +118,9 @@ data class RarityAssessment(
     val tier: RarityTier,
     val tagTitle: String?, // Official model / real livery title only (no cheesy nicknames)
     val reason: String,
-    val isWatchedMatch: Boolean = false
+    val isWatchedMatch: Boolean = false,
+    val defaultTier: RarityTier = tier,
+    val isCustomWeight: Boolean = false
 )
 
 data class Aircraft(
@@ -137,12 +167,22 @@ data class Aircraft(
             if (isEmpty()) append(callsign.ifBlank { hex.uppercase() })
         }
 
+    val originAirportName: String?
+        get() = AirportCatalog.nameForIata(originIata)
+
+    val destAirportName: String?
+        get() = AirportCatalog.nameForIata(destIata)
+
     val routeText: String
-        get() = when {
-            !originIata.isNullOrBlank() && !destIata.isNullOrBlank() -> "$originIata → $destIata"
-            !destIata.isNullOrBlank() -> "飞往 $destIata"
-            !originIata.isNullOrBlank() -> "自 $originIata 出发"
-            else -> status.label
+        get() {
+            val origShort = originAirportName ?: originIata?.takeIf { it.isNotBlank() }
+            val destShort = destAirportName ?: destIata?.takeIf { it.isNotBlank() }
+            return when {
+                origShort != null && destShort != null -> "$origShort → $destShort"
+                destShort != null -> "飞往 $destShort"
+                origShort != null -> "自 $origShort 起飞"
+                else -> status.label
+            }
         }
 }
 
@@ -195,7 +235,8 @@ data class AppSettings(
     val epicSoundUri: String = BuiltinSound.RADAR_PING.id,
     val rareSoundUri: String = BuiltinSound.GLASS_DROP.id,
     val customSoundLabels: Map<String, String> = emptyMap(),
-    val watchedIdentifiers: Set<String> = setOf("B-919A", "B-2002", "B-2006", "A388", "B748"),
+    val watchedIdentifiers: Set<String> = emptySet(),
+    val customRarityOverrides: Map<String, RarityTier> = emptyMap(),
     val demoSimulationMode: Boolean = false,
     val customAdsbEndpoint: String = "",
     val customForecastFeedUrl: String = "",

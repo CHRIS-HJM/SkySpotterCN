@@ -41,6 +41,33 @@ class SettingsStore(context: Context) {
             val obj = JSONObject(labelsJson)
             obj.keys().forEach { k -> labelsMap[k] = obj.optString(k, "") }
         }
+
+        val overridesJson = prefs.getString("custom_rarity_overrides", "{}") ?: "{}"
+        val overridesMap = mutableMapOf<String, RarityTier>()
+        runCatching {
+            val obj = JSONObject(overridesJson)
+            obj.keys().forEach { k ->
+                val tierName = obj.optString(k, "")
+                runCatching { RarityTier.valueOf(tierName) }.getOrNull()?.let { t ->
+                    overridesMap[k] = t
+                }
+            }
+        }
+
+        // One-time v1.4.0 migration: remove legacy auto-seeded broad type codes (B748/A388) that mis-flagged 747F cargo jets
+        val legacyDefaultWatched = setOf("B-919A", "B-2002", "B-2006", "A388", "B748")
+        var watchedSet = prefs.getStringSet("watched_ids", null)?.toSet() ?: emptySet()
+        if (!prefs.getBoolean("migrated_v140_watchlist", false)) {
+            watchedSet = if (watchedSet == legacyDefaultWatched) {
+                emptySet()
+            } else {
+                watchedSet - setOf("B748", "A388")
+            }
+            prefs.edit()
+                .putStringSet("watched_ids", watchedSet)
+                .putBoolean("migrated_v140_watchlist", true)
+                .apply()
+        }
         return AppSettings(
             themeMode = runCatching {
                 ThemeMode.valueOf(prefs.getString("theme_mode", ThemeMode.DARK.name)!!)
@@ -84,8 +111,8 @@ class SettingsStore(context: Context) {
             rareSoundUri = prefs.getString("sound_rare", BuiltinSound.GLASS_DROP.id)
                 ?: BuiltinSound.GLASS_DROP.id,
             customSoundLabels = labelsMap,
-            watchedIdentifiers = prefs.getStringSet("watched_ids", setOf("B-919A", "B-2002", "B-2006", "A388", "B748"))
-                ?.toSet() ?: setOf("B-919A", "B-2002", "B-2006", "A388", "B748"),
+            watchedIdentifiers = watchedSet,
+            customRarityOverrides = overridesMap,
             demoSimulationMode = prefs.getBoolean("demo_sim", false),
             customAdsbEndpoint = prefs.getString("custom_adsb_url", "") ?: "",
             customForecastFeedUrl = prefs.getString("custom_forecast_url", "") ?: "",
@@ -97,6 +124,8 @@ class SettingsStore(context: Context) {
     private fun save(s: AppSettings) {
         val labelsObj = JSONObject()
         s.customSoundLabels.forEach { (k, v) -> labelsObj.put(k, v) }
+        val overridesObj = JSONObject()
+        s.customRarityOverrides.forEach { (k, v) -> overridesObj.put(k, v.name) }
         prefs.edit()
             .putString("theme_mode", s.themeMode.name)
             .putString("map_source", s.mapSource.name)
@@ -126,6 +155,7 @@ class SettingsStore(context: Context) {
             .putString("sound_rare", s.rareSoundUri)
             .putString("custom_sound_labels", labelsObj.toString())
             .putStringSet("watched_ids", s.watchedIdentifiers)
+            .putString("custom_rarity_overrides", overridesObj.toString())
             .putBoolean("demo_sim", s.demoSimulationMode)
             .putString("custom_adsb_url", s.customAdsbEndpoint)
             .putString("custom_forecast_url", s.customForecastFeedUrl)

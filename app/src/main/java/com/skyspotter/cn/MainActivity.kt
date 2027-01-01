@@ -21,6 +21,8 @@ import com.skyspotter.cn.data.AppReleaseInfo
 import com.skyspotter.cn.data.AppUpdater
 import com.skyspotter.cn.data.UpdateCheckResult
 import com.skyspotter.cn.model.AirportCatalog
+import com.skyspotter.cn.model.RarityOverrideKey
+import com.skyspotter.cn.model.RarityRoleScope
 import com.skyspotter.cn.model.RarityTier
 import com.skyspotter.cn.model.ThemeMode
 import com.skyspotter.cn.notification.AlertNotifier
@@ -151,6 +153,19 @@ class MainActivity : ComponentActivity() {
                     initialOpenForecast = shouldOpenForecast,
                     onConsumeOpenForecast = { openForecastRequested.value = false },
                     onUpdateSettings = { transform -> app.settingsStore.update(transform) },
+                    onSetRarityOverride = { typeCode, scope, tier ->
+                        val key = RarityOverrideKey.of(typeCode, scope)
+                        app.settingsStore.update { s ->
+                            val next = s.customRarityOverrides.toMutableMap()
+                            if (tier == null) next.remove(key) else next[key] = tier
+                            s.copy(customRarityOverrides = next)
+                        }
+                        repo.reapplyRarityLocally()
+                    },
+                    onClearAllRarityOverrides = {
+                        app.settingsStore.update { it.copy(customRarityOverrides = emptyMap()) }
+                        repo.reapplyRarityLocally()
+                    },
                     onSelectAircraft = { hex -> repo.selectAircraft(hex) },
                     onPinLockScreen = { hex -> repo.pinToLockScreen(hex) },
                     onToggleWatch = { id -> repo.toggleWatchIdentifier(id) },

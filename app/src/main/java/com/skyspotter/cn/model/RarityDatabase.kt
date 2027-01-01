@@ -216,13 +216,54 @@ object RarityDatabase {
         return AircraftSilhouette.NARROW
     }
 
+    // Cargo-specific classic / retiring trijet & vintage freighter types -> Purple (EPIC)
+    private val classicCargoTypes: Set<String> = setOf(
+        "MD11", "DC10", "IL76", "B742", "B743", "AN12"
+    )
+
+    // Cargo-specific 747 widebody freighter types -> Blue (RARE)
+    private val rareCargoTypes: Set<String> = setOf(
+        "B748", "B748F", "B744", "B744F", "B74F", "B74S"
+    )
+
+    fun normalizeOverrideBaseType(typeCode: String): String {
+        val tc = typeCode.trim().uppercase()
+        return when (tc) {
+            "B748F" -> "B748"
+            "B744F" -> "B744"
+            "B763F" -> "B763"
+            "B752F" -> "B752"
+            "A332F" -> "A332"
+            else -> tc
+        }
+    }
+
+    fun defaultTierFor(typeCode: String, scope: RarityRoleScope): RarityTier {
+        val role = when (scope) {
+            RarityRoleScope.PASSENGER -> AircraftRole.PASSENGER
+            RarityRoleScope.CARGO -> AircraftRole.CARGO
+            RarityRoleScope.BIZJET -> AircraftRole.BIZJET
+            RarityRoleScope.SPECIAL -> AircraftRole.MILITARY
+        }
+        return assess(
+            registration = "",
+            typeCode = typeCode,
+            callsign = "",
+            watchedIdentifiers = emptySet(),
+            role = role,
+            isMilitaryOrGov = scope == RarityRoleScope.SPECIAL,
+            customRarityOverrides = emptyMap()
+        ).defaultTier
+    }
+
     fun assess(
         registration: String,
         typeCode: String,
         callsign: String,
         watchedIdentifiers: Set<String>,
         role: AircraftRole = AircraftRole.PASSENGER,
-        isMilitaryOrGov: Boolean = false
+        isMilitaryOrGov: Boolean = false,
+        customRarityOverrides: Map<String, RarityTier> = emptyMap()
     ): RarityAssessment {
         val reg = registration.trim().uppercase()
         val tc = typeCode.trim().uppercase()
@@ -235,91 +276,138 @@ object RarityDatabase {
 
         val special = specialRegistrations[reg]
 
-        // 1. User's explicit "特别关注" watchlist -> RED (MYTHIC)
-        if (matchedWatch != null) {
-            val title = special?.title ?: modelNameFor(tc).ifBlank { reg.ifBlank { cs } }
-            return RarityAssessment(
-                tier = RarityTier.MYTHIC,
-                tagTitle = "★ $title",
-                reason = "特别关注",
+        // 1. Compute objective system default assessment (strictly differentiating cargo vs passenger)
+        val defaultAssessment: RarityAssessment = run {
+            // 1a. World-renowned ultra-rare / military / government VIP / prototype test airframes -> RED (MYTHIC)
+            mythicTypes[tc]?.let { desc ->
+                return@run RarityAssessment(
+                    tier = RarityTier.MYTHIC,
+                    tagTitle = desc,
+                    reason = when (role) {
+                        AircraftRole.GOVERNMENT_VIP -> "政要专机"
+                        AircraftRole.MILITARY -> "军用特种机型"
+                        else -> "世界瞩目特种机型"
+                    }
+                )
+            }
+
+            if (isMilitaryOrGov || role == AircraftRole.MILITARY || role == AircraftRole.GOVERNMENT_VIP || role == AircraftRole.TEST_OR_SPECIAL) {
+                val desc = special?.title ?: modelNameFor(tc)
+                return@run RarityAssessment(
+                    tier = RarityTier.MYTHIC,
+                    tagTitle = desc,
+                    reason = when (role) {
+                        AircraftRole.GOVERNMENT_VIP -> "政要/政府专机"
+                        AircraftRole.MILITARY -> "军用公开目标"
+                        else -> "试飞/科研特种机"
+                    }
+                )
+            }
+
+            // 1b. Curated special liveries & iconic airframes
+            if (special != null) {
+                return@run RarityAssessment(
+                    tier = special.tier,
+                    tagTitle = special.title,
+                    reason = if (special.tier == RarityTier.LEGENDARY) "超级稀有涂装/机型" else "特别涂装"
+                )
+            }
+
+            // 1c. Commercial Cargo aircraft (realistic downgrade: retired large jets converted to freighters are NOT Red/Gold)
+            if (role == AircraftRole.CARGO) {
+                val desc = modelNameFor(tc).takeIf { it != "未知机型" }
+                return@run when {
+                    tc in classicCargoTypes -> RarityAssessment(
+                        tier = RarityTier.EPIC,
+                        tagTitle = desc,
+                        reason = "老派经典货机"
+                    )
+                    tc in rareCargoTypes -> RarityAssessment(
+                        tier = RarityTier.RARE,
+                        tagTitle = desc,
+                        reason = "四发大型货机"
+                    )
+                    else -> RarityAssessment(
+                        tier = RarityTier.COMMON,
+                        tagTitle = desc,
+                        reason = "常见商业货机"
+                    )
+                }
+            }
+
+            // 1d. Non-cargo (Passenger / Bizjet / General)
+            if (reg.startsWith("B-919") || tc == "C919") {
+                return@run RarityAssessment(
+                    tier = RarityTier.EPIC,
+                    tagTitle = "中国商飞 C919",
+                    reason = "稀有机型"
+                )
+            }
+
+            legendaryTypes[tc]?.let { desc ->
+                return@run RarityAssessment(
+                    tier = RarityTier.LEGENDARY,
+                    tagTitle = desc,
+                    reason = "超级稀有机型"
+                )
+            }
+
+            epicTypes[tc]?.let { desc ->
+                return@run RarityAssessment(
+                    tier = RarityTier.EPIC,
+                    tagTitle = desc,
+                    reason = "稀有客运机型"
+                )
+            }
+
+            rareTypes[tc]?.let { desc ->
+                return@run RarityAssessment(
+                    tier = RarityTier.RARE,
+                    tagTitle = desc,
+                    reason = if (role == AircraftRole.BIZJET) "少见远程公务机" else "少见宽体客机"
+                )
+            }
+
+            RarityAssessment(
+                tier = RarityTier.COMMON,
+                tagTitle = null,
+                reason = "常见机型"
+            )
+        }
+
+        // 2. Apply user's per-(typeCode + roleScope) custom rarity override if configured
+        val scope = role.toWeightScope()
+        val exactKey = RarityOverrideKey.of(tc, scope)
+        val baseKey = RarityOverrideKey.of(normalizeOverrideBaseType(tc), scope)
+        val overrideTier = if (tc.isNotEmpty()) {
+            customRarityOverrides[exactKey] ?: customRarityOverrides[baseKey]
+        } else null
+
+        val afterOverride = if (overrideTier != null) {
+            defaultAssessment.copy(
+                tier = overrideTier,
+                tagTitle = defaultAssessment.tagTitle ?: modelNameFor(tc).takeIf { it != "未知机型" },
+                reason = "自定义权重 · ${scope.label}",
+                defaultTier = defaultAssessment.tier,
+                isCustomWeight = true
+            )
+        } else {
+            defaultAssessment.copy(
+                defaultTier = defaultAssessment.tier,
+                isCustomWeight = false
+            )
+        }
+
+        // 3. Apply user's explicit watchlist star without falsifying objective rarity tier to RED
+        return if (matchedWatch != null) {
+            val baseTitle = afterOverride.tagTitle ?: modelNameFor(tc).ifBlank { reg.ifBlank { cs } }
+            afterOverride.copy(
+                tagTitle = if (baseTitle.startsWith("★")) baseTitle else "★ $baseTitle",
+                reason = "特别关注 · ${afterOverride.reason}",
                 isWatchedMatch = true
             )
+        } else {
+            afterOverride
         }
-
-        // 2. World-renowned ultra-rare / military / government VIP / prototype test airframes -> RED (MYTHIC)
-        mythicTypes[tc]?.let { desc ->
-            return RarityAssessment(
-                tier = RarityTier.MYTHIC,
-                tagTitle = desc,
-                reason = when (role) {
-                    AircraftRole.GOVERNMENT_VIP -> "政要专机"
-                    AircraftRole.MILITARY -> "军用特种机型"
-                    else -> "世界瞩目机型"
-                }
-            )
-        }
-
-        if (isMilitaryOrGov || role == AircraftRole.MILITARY || role == AircraftRole.GOVERNMENT_VIP || role == AircraftRole.TEST_OR_SPECIAL) {
-            val desc = special?.title ?: modelNameFor(tc)
-            return RarityAssessment(
-                tier = RarityTier.MYTHIC,
-                tagTitle = desc,
-                reason = when (role) {
-                    AircraftRole.GOVERNMENT_VIP -> "政要/政府专机"
-                    AircraftRole.MILITARY -> "军用公开目标"
-                    else -> "试飞/科研特种机"
-                }
-            )
-        }
-
-        // 3. Curated special liveries
-        if (special != null) {
-            return RarityAssessment(
-                tier = special.tier,
-                tagTitle = special.title,
-                reason = if (special.tier == RarityTier.LEGENDARY) "超级稀有涂装/机型" else "特别涂装"
-            )
-        }
-
-        if (reg.startsWith("B-919") || tc == "C919") {
-            return RarityAssessment(
-                tier = RarityTier.EPIC,
-                tagTitle = "中国商飞 C919",
-                reason = "稀有机型"
-            )
-        }
-
-        // 4. Gold (LEGENDARY)
-        legendaryTypes[tc]?.let { desc ->
-            return RarityAssessment(
-                tier = RarityTier.LEGENDARY,
-                tagTitle = desc,
-                reason = "超级稀有机型"
-            )
-        }
-
-        // 5. Purple (EPIC)
-        epicTypes[tc]?.let { desc ->
-            return RarityAssessment(
-                tier = RarityTier.EPIC,
-                tagTitle = desc,
-                reason = "稀有机型"
-            )
-        }
-
-        // 6. Blue (RARE)
-        rareTypes[tc]?.let { desc ->
-            return RarityAssessment(
-                tier = RarityTier.RARE,
-                tagTitle = desc,
-                reason = if (role == AircraftRole.CARGO) "少见货机" else "少见宽体/公务机"
-            )
-        }
-
-        return RarityAssessment(
-            tier = RarityTier.COMMON,
-            tagTitle = null,
-            reason = if (role == AircraftRole.CARGO) "常见货机" else "常见机型"
-        )
     }
 }
