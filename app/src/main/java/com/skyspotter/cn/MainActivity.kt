@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private var pendingSoundPickTier: RarityTier? = null
+    private val openForecastRequested = mutableStateOf(false)
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -78,8 +79,10 @@ class MainActivity : ComponentActivity() {
 
         val app = application as SkySpotterApp
         val repo = app.repository
+        val forecastRepo = app.forecastRepository
 
         repo.ensurePollingStarted()
+        lifecycleScope.launch { forecastRepo.refreshForecasts(triggerNotifications = true) }
         handleIntentFocus(intent)
         requestNotificationPermissionIfNeeded()
         if (app.settingsStore.settings.value.backgroundLockScreenCard) {
@@ -90,6 +93,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by app.settingsStore.settings.collectAsStateWithLifecycle()
             val uiState by repo.state.collectAsStateWithLifecycle()
+            val forecastState by forecastRepo.state.collectAsStateWithLifecycle()
+            val shouldOpenForecast by openForecastRequested
 
             val systemDark = isSystemInDarkTheme()
             val isDark = when (settings.themeMode) {
@@ -110,8 +115,11 @@ class MainActivity : ComponentActivity() {
             SkySpotterTheme(themeMode = settings.themeMode) {
                 MainRadarScreen(
                     uiState = uiState,
+                    forecastState = forecastState,
                     settings = settings,
                     soundManager = app.soundManager,
+                    initialOpenForecast = shouldOpenForecast,
+                    onConsumeOpenForecast = { openForecastRequested.value = false },
                     onUpdateSettings = { transform -> app.settingsStore.update(transform) },
                     onSelectAircraft = { hex -> repo.selectAircraft(hex) },
                     onPinLockScreen = { hex -> repo.pinToLockScreen(hex) },
@@ -134,9 +142,16 @@ class MainActivity : ComponentActivity() {
                         val airport = AirportCatalog.byIata(settings.selectedAirportIata)
                         app.alertNotifier.sendTestAlert(tier, settings, airport)
                     },
+                    onSendTestForecastAlert = {
+                        requestNotificationPermissionIfNeeded()
+                        app.alertNotifier.sendTestForecastAlert(settings)
+                    },
                     onRequestLocation = { requestLocationAndFetch() },
                     onRefreshNow = {
                         lifecycleScope.launch { repo.refreshNow() }
+                    },
+                    onRefreshForecasts = {
+                        lifecycleScope.launch { forecastRepo.refreshForecasts(triggerNotifications = true) }
                     }
                 )
             }
@@ -154,6 +169,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntentFocus(intent: Intent?) {
+        if (intent?.getBooleanExtra(AlertNotifier.EXTRA_OPEN_FORECAST, false) == true) {
+            openForecastRequested.value = true
+        }
         val hex = intent?.getStringExtra(AlertNotifier.EXTRA_FOCUS_HEX) ?: return
         (application as SkySpotterApp).repository.selectAircraft(hex)
     }

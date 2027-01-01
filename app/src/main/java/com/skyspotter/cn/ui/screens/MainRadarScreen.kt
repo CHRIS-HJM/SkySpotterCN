@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.skyspotter.cn.data.CoordTransform
+import com.skyspotter.cn.data.ForecastUiState
 import com.skyspotter.cn.data.RadarUiState
 import com.skyspotter.cn.model.*
 import com.skyspotter.cn.notification.SoundManager
@@ -36,8 +37,11 @@ import com.skyspotter.cn.ui.theme.LocalApplePalette
 @Composable
 fun MainRadarScreen(
     uiState: RadarUiState,
+    forecastState: ForecastUiState,
     settings: AppSettings,
     soundManager: SoundManager,
+    initialOpenForecast: Boolean,
+    onConsumeOpenForecast: () -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onSelectAircraft: (String?) -> Unit,
     onPinLockScreen: (String?) -> Unit,
@@ -45,8 +49,10 @@ fun MainRadarScreen(
     onToggleBackgroundCard: (Boolean) -> Unit,
     onPickCustomAudioForTier: (RarityTier) -> Unit,
     onSendTestAlert: (RarityTier) -> Unit,
+    onSendTestForecastAlert: () -> Unit,
     onRequestLocation: () -> Unit,
-    onRefreshNow: () -> Unit
+    onRefreshNow: () -> Unit,
+    onRefreshForecasts: () -> Unit
 ) {
     val palette = LocalApplePalette.current
     val focusAirport = remember(settings.selectedAirportIata) {
@@ -54,10 +60,22 @@ fun MainRadarScreen(
     }
 
     var showAirportSheet by remember { mutableStateOf(false) }
+    var showForecastSheet by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showQuickFilter by remember { mutableStateOf(false) }
     var arrivalsExpanded by remember { mutableStateOf(false) }
     var cameraCommand by remember { mutableStateOf<CameraCommand?>(null) }
+
+    LaunchedEffect(initialOpenForecast) {
+        if (initialOpenForecast) {
+            showForecastSheet = true
+            onConsumeOpenForecast()
+        }
+    }
+
+    val upcomingMatchCount = remember(forecastState.items, settings.forecastLeadDays) {
+        forecastState.upcomingMatchedCount(settings.forecastLeadDays)
+    }
 
     // Filter displayed aircraft according to user toggles
     val visibleAircraft = remember(uiState.aircraft, settings) {
@@ -199,6 +217,33 @@ fun MainRadarScreen(
 
                 Spacer(Modifier.width(8.dp))
 
+                // Planned Rare Arrivals & Follow Manager button (with subtle match indicator dot)
+                Box {
+                    FloatingCircleButton(
+                        onClick = { showForecastSheet = true },
+                        isActive = upcomingMatchCount > 0
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.EventNote,
+                            contentDescription = "稀有预告与关注",
+                            tint = if (upcomingMatchCount > 0) palette.legendary else palette.textPrimary,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    if (upcomingMatchCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = (-2).dp, y = 2.dp)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(palette.legendary)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.width(6.dp))
+
                 // Quick Rarity Filter button
                 FloatingCircleButton(
                     onClick = { showQuickFilter = !showQuickFilter },
@@ -212,7 +257,7 @@ fun MainRadarScreen(
                     )
                 }
 
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
 
                 // Settings & Switches button
                 FloatingCircleButton(onClick = { showSettingsSheet = true }) {
@@ -385,6 +430,7 @@ fun MainRadarScreen(
                     SelectedAircraftCard(
                         aircraft = ac,
                         focusAirport = focusAirport,
+                        showOnlinePhoto = settings.showOnlineAircraftPhotos,
                         isPinnedOnLockScreen = uiState.lockScreenAircraft?.hex == ac.hex && settings.backgroundLockScreenCard,
                         onClose = { onSelectAircraft(null) },
                         onToggleWatch = {
@@ -405,12 +451,14 @@ fun MainRadarScreen(
             AirportArrivalsDrawer(
                 airport = focusAirport,
                 arrivals = rareArrivals,
+                showOnlinePhoto = settings.showOnlineAircraftPhotos,
                 expanded = arrivalsExpanded,
                 demoEnabled = settings.demoSimulationMode,
                 onToggleExpand = { arrivalsExpanded = !arrivalsExpanded },
                 onEnableDemo = {
                     onUpdateSettings { it.copy(demoSimulationMode = true) }
                     onRefreshNow()
+                    onRefreshForecasts()
                 },
                 onSelectArrival = { ac ->
                     onSelectAircraft(ac.hex)
@@ -453,6 +501,24 @@ fun MainRadarScreen(
         }
     }
 
+    // Rare Forecast & Follow Manager Modal Sheet
+    if (showForecastSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showForecastSheet = false },
+            containerColor = palette.groupedBackground,
+            dragHandle = { BottomSheetDefaults.DragHandle(color = palette.textTertiary) }
+        ) {
+            ForecastSheet(
+                forecastState = forecastState,
+                settings = settings,
+                onUpdateSettings = onUpdateSettings,
+                onToggleWatch = onToggleWatch,
+                onRefreshForecasts = onRefreshForecasts,
+                onSendTestForecastAlert = onSendTestForecastAlert
+            )
+        }
+    }
+
     // Settings & Switches Modal Sheet
     if (showSettingsSheet) {
         ModalBottomSheet(
@@ -467,7 +533,10 @@ fun MainRadarScreen(
                 onToggleBackgroundCard = onToggleBackgroundCard,
                 onPickCustomAudioForTier = onPickCustomAudioForTier,
                 onSendTestAlert = onSendTestAlert,
-                onRefreshNow = onRefreshNow
+                onRefreshNow = {
+                    onRefreshNow()
+                    onRefreshForecasts()
+                }
             )
         }
     }
@@ -516,6 +585,7 @@ private fun LegendDot(color: Color, label: String) {
 private fun SelectedAircraftCard(
     aircraft: Aircraft,
     focusAirport: Airport,
+    showOnlinePhoto: Boolean,
     isPinnedOnLockScreen: Boolean,
     onClose: () -> Unit,
     onToggleWatch: () -> Unit,
@@ -563,7 +633,21 @@ private fun SelectedAircraftCard(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
+
+        // Aircraft Type Picture (real cached photo + offline bespoke side-profile illustration)
+        AircraftTypeVisual(
+            typeCode = aircraft.typeCode,
+            rarityTier = aircraft.rarity.tier,
+            showOnlinePhoto = showOnlinePhoto,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(92.dp),
+            cornerRadius = 13.dp,
+            compact = false
+        )
+
+        Spacer(Modifier.height(10.dp))
 
         // Crisp 3-column flight telemetry (Tabular Numbers)
         Row(
@@ -668,6 +752,7 @@ private fun MetricBlock(label: String, value: String, valueColor: Color) {
 private fun AirportArrivalsDrawer(
     airport: Airport,
     arrivals: List<Aircraft>,
+    showOnlinePhoto: Boolean,
     expanded: Boolean,
     demoEnabled: Boolean,
     onToggleExpand: () -> Unit,
@@ -785,13 +870,14 @@ private fun AirportArrivalsDrawer(
                                     .padding(horizontal = 16.dp, vertical = 11.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    // Minimal rarity vertical accent bar
-                                    Box(
-                                        modifier = Modifier
-                                            .width(3.5.dp)
-                                            .height(34.dp)
-                                            .clip(CircleShape)
-                                            .background(color)
+                                    // Crisp compact aircraft type thumbnail
+                                    AircraftTypeVisual(
+                                        typeCode = ac.typeCode,
+                                        rarityTier = ac.rarity.tier,
+                                        showOnlinePhoto = showOnlinePhoto,
+                                        modifier = Modifier.width(58.dp).height(38.dp),
+                                        cornerRadius = 8.dp,
+                                        compact = true
                                     )
                                     Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {

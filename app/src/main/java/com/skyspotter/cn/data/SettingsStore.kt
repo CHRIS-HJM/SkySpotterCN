@@ -21,6 +21,19 @@ class SettingsStore(context: Context) {
         save(updated)
     }
 
+    fun getNotifiedForecastIds(): Set<String> =
+        prefs.getStringSet("notified_forecast_ids", emptySet())?.toSet() ?: emptySet()
+
+    fun markForecastNotified(id: String) {
+        val next = getNotifiedForecastIds().toMutableList()
+        if (id !in next) {
+            next.add(id)
+            // Keep bounded to most recent 200 items
+            val trimmed = if (next.size > 200) next.takeLast(200).toSet() else next.toSet()
+            prefs.edit().putStringSet("notified_forecast_ids", trimmed).apply()
+        }
+    }
+
     private fun load(): AppSettings {
         val labelsJson = prefs.getString("custom_sound_labels", "{}") ?: "{}"
         val labelsMap = mutableMapOf<String, String>()
@@ -51,6 +64,7 @@ class SettingsStore(context: Context) {
             showFlightTrails = prefs.getBoolean("show_trails", true),
             showRunwayLines = prefs.getBoolean("show_runways", true),
             showRangeRings = prefs.getBoolean("show_rings", true),
+            showOnlineAircraftPhotos = prefs.getBoolean("show_online_photos", true),
             arrivalsOnlyFilter = prefs.getBoolean("arrivals_only", false),
             backgroundLockScreenCard = prefs.getBoolean("bg_lockscreen_card", true),
             alertsEnabled = prefs.getBoolean("alerts_enabled", true),
@@ -59,6 +73,8 @@ class SettingsStore(context: Context) {
             }.getOrDefault(RarityTier.EPIC),
             nearbyAlertRadiusKm = prefs.getInt("nearby_radius_km", 30),
             arrivalAlertEtaMinutes = prefs.getInt("arrival_eta_min", 25),
+            forecastAlertsEnabled = prefs.getBoolean("forecast_alerts_enabled", true),
+            forecastLeadDays = prefs.getInt("forecast_lead_days", 3).coerceIn(1, 7),
             legendarySoundUri = prefs.getString("sound_legendary", BuiltinSound.CABIN_CHIME.id)
                 ?: BuiltinSound.CABIN_CHIME.id,
             epicSoundUri = prefs.getString("sound_epic", BuiltinSound.RADAR_PING.id)
@@ -66,10 +82,11 @@ class SettingsStore(context: Context) {
             rareSoundUri = prefs.getString("sound_rare", BuiltinSound.GLASS_DROP.id)
                 ?: BuiltinSound.GLASS_DROP.id,
             customSoundLabels = labelsMap,
-            watchedIdentifiers = prefs.getStringSet("watched_ids", setOf("B-919A", "B-2002", "B-2006"))
-                ?.toSet() ?: setOf("B-919A", "B-2002", "B-2006"),
+            watchedIdentifiers = prefs.getStringSet("watched_ids", setOf("B-919A", "B-2002", "B-2006", "A388", "B748"))
+                ?.toSet() ?: setOf("B-919A", "B-2002", "B-2006", "A388", "B748"),
             demoSimulationMode = prefs.getBoolean("demo_sim", false),
-            customAdsbEndpoint = prefs.getString("custom_adsb_url", "") ?: ""
+            customAdsbEndpoint = prefs.getString("custom_adsb_url", "") ?: "",
+            customForecastFeedUrl = prefs.getString("custom_forecast_url", "") ?: ""
         )
     }
 
@@ -90,12 +107,15 @@ class SettingsStore(context: Context) {
             .putBoolean("show_trails", s.showFlightTrails)
             .putBoolean("show_runways", s.showRunwayLines)
             .putBoolean("show_rings", s.showRangeRings)
+            .putBoolean("show_online_photos", s.showOnlineAircraftPhotos)
             .putBoolean("arrivals_only", s.arrivalsOnlyFilter)
             .putBoolean("bg_lockscreen_card", s.backgroundLockScreenCard)
             .putBoolean("alerts_enabled", s.alertsEnabled)
             .putString("min_alert_tier", s.minAlertTier.name)
             .putInt("nearby_radius_km", s.nearbyAlertRadiusKm)
             .putInt("arrival_eta_min", s.arrivalAlertEtaMinutes)
+            .putBoolean("forecast_alerts_enabled", s.forecastAlertsEnabled)
+            .putInt("forecast_lead_days", s.forecastLeadDays)
             .putString("sound_legendary", s.legendarySoundUri)
             .putString("sound_epic", s.epicSoundUri)
             .putString("sound_rare", s.rareSoundUri)
@@ -103,6 +123,7 @@ class SettingsStore(context: Context) {
             .putStringSet("watched_ids", s.watchedIdentifiers)
             .putBoolean("demo_sim", s.demoSimulationMode)
             .putString("custom_adsb_url", s.customAdsbEndpoint)
+            .putString("custom_forecast_url", s.customForecastFeedUrl)
             .apply()
     }
 }

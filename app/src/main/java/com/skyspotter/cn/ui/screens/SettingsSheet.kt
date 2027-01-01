@@ -45,6 +45,7 @@ fun SettingsSheet(
     var newWatchInput by remember { mutableStateOf("") }
     var customTileDraft by remember(settings.customTileUrl) { mutableStateOf(settings.customTileUrl) }
     var customAdsbDraft by remember(settings.customAdsbEndpoint) { mutableStateOf(settings.customAdsbEndpoint) }
+    var customForecastDraft by remember(settings.customForecastFeedUrl) { mutableStateOf(settings.customForecastFeedUrl) }
 
     Column(
         modifier = Modifier
@@ -212,6 +213,13 @@ fun SettingsSheet(
                 subtitle = "显示 15km / 40km / 80km 同心圆参考圈",
                 checked = settings.showRangeRings,
                 onCheckedChange = { v -> onUpdate { it.copy(showRangeRings = v) } }
+            )
+            AppleHairline()
+            AppleToggleRow(
+                title = "在线加载机型实拍图",
+                subtitle = "自动获取并缓存不同机型实拍图；关闭或离线时展示内置极简侧视机型插画",
+                checked = settings.showOnlineAircraftPhotos,
+                onCheckedChange = { v -> onUpdate { it.copy(showOnlineAircraftPhotos = v) } }
             )
         }
 
@@ -558,6 +566,42 @@ fun SettingsSheet(
                     )
                 }
             }
+            AppleHairline()
+            Column(Modifier.padding(16.dp)) {
+                Text(
+                    text = "进阶自定义稀有预告源（可选，支持 RSS / JSON）",
+                    color = palette.textSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.groupedBackground)
+                        .border(0.5.dp, palette.hairline, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 10.dp)
+                ) {
+                    if (customForecastDraft.isEmpty()) {
+                        Text(
+                            text = "https://your-spotter-feed/rare-arrivals.json 或 RSS 地址",
+                            color = palette.textTertiary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    BasicTextField(
+                        value = customForecastDraft,
+                        onValueChange = {
+                            customForecastDraft = it
+                            onUpdate { s -> s.copy(customForecastFeedUrl = it) }
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(color = palette.textPrimary, fontSize = 13.sp),
+                        cursorBrush = SolidColor(palette.accent),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
         }
 
         // 8. Feedback & About
@@ -603,7 +647,7 @@ fun SettingsSheet(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "天际雷达 · v1.0.0",
+                text = "天际雷达 · v1.1.0",
                 color = palette.textTertiary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium

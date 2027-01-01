@@ -117,6 +117,25 @@ data class Aircraft(
 
 data class TrailPoint(val lat: Double, val lon: Double)
 
+data class RareForecastItem(
+    val id: String,
+    val airportIata: String?, // Matched airport IATA if known (e.g. "PVG"), null for nationwide/multi-airport
+    val airportNameCn: String, // e.g. "上海浦东" or "国内热门机场"
+    val aircraftTypeCode: String, // e.g. "A388", "B748", "C919"
+    val aircraftTitle: String, // e.g. "空客 A380 双层巨无霸" / "东航进博号彩绘"
+    val registration: String? = null,
+    val rarityTier: RarityTier,
+    val plannedDateLabel: String, // e.g. "明日", "2天后", "1月4日", "近日"
+    val daysUntilArrival: Int?, // 0 = today, 1 = tomorrow, ..., null if unspecified
+    val conciseSummary: String, // Condensed 1-2 line spotter digest
+    val sourceName: String, // e.g. "AeroRoutes", "航空资讯", "新浪航空", "演练预告"
+    val sourceUrl: String? = null,
+    val publishedAtMs: Long = System.currentTimeMillis(),
+    val matchesFollowedAirport: Boolean = false,
+    val matchesWatchedAircraft: Boolean = false,
+    val isSimulated: Boolean = false
+)
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
     val mapSource: MapSourceType = MapSourceType.MINIMAL,
@@ -131,17 +150,21 @@ data class AppSettings(
     val showFlightTrails: Boolean = true,
     val showRunwayLines: Boolean = true,
     val showRangeRings: Boolean = true,
+    val showOnlineAircraftPhotos: Boolean = true,
     val arrivalsOnlyFilter: Boolean = false,
     val backgroundLockScreenCard: Boolean = true,
     val alertsEnabled: Boolean = true,
     val minAlertTier: RarityTier = RarityTier.EPIC,
     val nearbyAlertRadiusKm: Int = 30,
     val arrivalAlertEtaMinutes: Int = 25,
+    val forecastAlertsEnabled: Boolean = true,
+    val forecastLeadDays: Int = 3,
     val legendarySoundUri: String = BuiltinSound.CABIN_CHIME.id,
     val epicSoundUri: String = BuiltinSound.RADAR_PING.id,
     val rareSoundUri: String = BuiltinSound.GLASS_DROP.id,
     val customSoundLabels: Map<String, String> = emptyMap(),
-    val watchedIdentifiers: Set<String> = setOf("B-919A", "B-2002", "B-2006"),
+    val watchedIdentifiers: Set<String> = setOf("B-919A", "B-2002", "B-2006", "A388", "B748"),
     val demoSimulationMode: Boolean = false,
-    val customAdsbEndpoint: String = ""
+    val customAdsbEndpoint: String = "",
+    val customForecastFeedUrl: String = ""
 )

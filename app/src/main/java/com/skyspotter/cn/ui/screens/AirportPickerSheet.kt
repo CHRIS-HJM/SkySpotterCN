@@ -67,7 +67,13 @@ fun AirportPickerSheet(
             color = palette.textPrimary,
             fontSize = 20.sp,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 6.dp, bottom = 12.dp)
+            modifier = Modifier.padding(top = 6.dp, bottom = 3.dp)
+        )
+        Text(
+            text = "点按右侧星标关注机场，即可接收该机场未来几天的稀有计划降落提醒",
+            color = palette.textSecondary,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(bottom = 10.dp)
         )
 
         // Apple-style minimalist search bar

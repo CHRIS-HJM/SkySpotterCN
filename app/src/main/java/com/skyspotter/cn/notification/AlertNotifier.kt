@@ -24,6 +24,7 @@ class AlertNotifier(
         const val CHANNEL_LOCKSCREEN = "skyspotter_lockscreen_card_v1"
         const val NOTIFICATION_ID_LOCKSCREEN = 1001
         const val EXTRA_FOCUS_HEX = "extra_focus_hex"
+        const val EXTRA_OPEN_FORECAST = "extra_open_forecast"
     }
 
     private val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -290,5 +291,71 @@ class AlertNotifier(
             progressPercent = 74
         )
         sendRarityAlert(sample, settings, airport, arrivingSoon = true)
+    }
+
+    fun sendForecastAdvanceAlert(
+        item: RareForecastItem,
+        settings: AppSettings
+    ) {
+        val soundSpec = when (item.rarityTier) {
+            RarityTier.LEGENDARY -> settings.legendarySoundUri
+            RarityTier.EPIC -> settings.epicSoundUri
+            else -> settings.rareSoundUri
+        }
+        val channelId = ensureAlertChannel(item.rarityTier, soundSpec)
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_FORECAST, true)
+        }
+        val pending = PendingIntent.getActivity(
+            context,
+            3000 + abs(item.id.hashCode() % 4000),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val airportTag = item.airportIata?.let { "${item.airportNameCn} $it" } ?: item.airportNameCn
+        val title = "${item.plannedDateLabel}计划降落 · $airportTag"
+        val body = "[${item.rarityTier.label}] ${item.aircraftTitle}\n${item.conciseSummary}（来源：${item.sourceName}）"
+
+        val notif = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(R.drawable.ic_notif_plane)
+            .setColor(item.rarityTier.darkArgb)
+            .setContentTitle(title)
+            .setContentText("[${item.rarityTier.label}] ${item.aircraftTitle} · ${item.conciseSummary}")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+
+        runCatching {
+            nm.notify(12000 + abs(item.id.hashCode() % 8000), notif)
+        }
+    }
+
+    fun sendTestForecastAlert(settings: AppSettings) {
+        val airport = AirportCatalog.byIata(
+            settings.favoriteAirports.firstOrNull() ?: settings.selectedAirportIata
+        )
+        val sample = RareForecastItem(
+            id = "test_forecast_${System.currentTimeMillis()}",
+            airportIata = airport.iata,
+            airportNameCn = airport.nameCn,
+            aircraftTypeCode = "A388",
+            aircraftTitle = "空客 A380 双层巨无霸（预告测试）",
+            registration = "A6-EUX",
+            rarityTier = RarityTier.LEGENDARY,
+            plannedDateLabel = "2天后",
+            daysUntilArrival = 2,
+            conciseSummary = "已关注机场提前提醒测试：预计 2 天后有稀有四发宽体机计划降落${airport.nameCn}",
+            sourceName = "提前预告",
+            matchesFollowedAirport = true,
+            matchesWatchedAircraft = true,
+            isSimulated = true
+        )
+        sendForecastAdvanceAlert(sample, settings)
     }
 }
