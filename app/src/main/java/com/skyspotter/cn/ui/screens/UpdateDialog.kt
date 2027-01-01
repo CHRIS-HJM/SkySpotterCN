@@ -46,6 +46,7 @@ fun UpdateDialog(
     val scope = rememberCoroutineScope()
 
     var isDownloading by remember { mutableStateOf(false) }
+    var activeRouteName by remember { mutableStateOf("国内加速线路") }
     var downloadedBytes by remember { mutableLongStateOf(0L) }
     var totalBytes by remember { mutableLongStateOf(release.apkSizeBytes) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -95,11 +96,9 @@ fun UpdateDialog(
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(Modifier.height(2.dp))
-                    val sizeText = if (release.apkSizeBytes > 0) {
-                        " · ${formatMb(release.apkSizeBytes)}"
-                    } else ""
+                    val sizeText = if (release.apkSizeBytes > 0) " · ${formatMb(release.apkSizeBytes)}" else ""
                     Text(
-                        text = "当前版本 v$currentVersion$sizeText",
+                        text = "当前 v$currentVersion$sizeText · 免代理国内加速",
                         color = palette.textSecondary,
                         fontSize = 12.sp
                     )
@@ -144,7 +143,7 @@ fun UpdateDialog(
                 )
             }
 
-            // Download progress bar
+            // Live download route & progress bar
             if (isDownloading) {
                 Spacer(Modifier.height(12.dp))
                 Row(
@@ -153,7 +152,7 @@ fun UpdateDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "正在下载安装包...",
+                        text = "$activeRouteName 下载中",
                         color = palette.textSecondary,
                         fontSize = 12.sp
                     )
@@ -206,7 +205,7 @@ fun UpdateDialog(
                         .background(palette.groupedBackground)
                         .border(0.5.dp, palette.hairline, RoundedCornerShape(12.dp))
                         .clickable(enabled = !isDownloading) {
-                            val url = release.apkDownloadUrl ?: release.releasePageUrl
+                            val url = AppUpdater.bestBrowserDownloadUrl(release)
                             runCatching {
                                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                             }.onFailure {
@@ -217,7 +216,7 @@ fun UpdateDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "浏览器下载",
+                        text = "浏览器加速下载",
                         color = palette.textPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
@@ -229,23 +228,28 @@ fun UpdateDialog(
                         .weight(1.25f)
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (isDownloading) palette.accent.copy(alpha = 0.55f) else palette.accent)
-                        .clickable(enabled = !isDownloading && release.apkDownloadUrl != null) {
+                        .clickable(enabled = !isDownloading && (release.apkDownloadUrl != null || release.cnApkUrls.isNotEmpty())) {
                             errorMsg = null
                             isDownloading = true
                             downloadedBytes = 0L
                             scope.launch {
-                                val res = AppUpdater.downloadApk(context, release) { dl, total ->
-                                    downloadedBytes = dl
-                                    if (total > 0) totalBytes = total
+                                val res = AppUpdater.downloadApk(
+                                    context = context,
+                                    release = release,
+                                    preferChinaMirror = true
+                                ) { prog ->
+                                    activeRouteName = prog.routeName
+                                    downloadedBytes = prog.downloadedBytes
+                                    if (prog.totalBytes > 0) totalBytes = prog.totalBytes
                                 }
                                 isDownloading = false
                                 res.onSuccess { file ->
                                     val ok = AppUpdater.launchApkInstaller(context, file)
                                     if (!ok) {
-                                        errorMsg = "已下载完成，但未能拉起系统安装器，请尝试「浏览器下载」"
+                                        errorMsg = "安装包已下载完成，但未能拉起系统安装器，请点左侧「浏览器加速下载」"
                                     }
                                 }.onFailure { err ->
-                                    errorMsg = "下载失败：${err.message ?: "网络异常"}，可改用「浏览器下载」"
+                                    errorMsg = "下载失败（${err.message ?: "网络异常"}），可点左侧「浏览器加速下载」"
                                 }
                             }
                         }
@@ -253,7 +257,7 @@ fun UpdateDialog(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (isDownloading) "下载中..." else "立即下载安装",
+                        text = if (isDownloading) "下载中..." else "国内加速下载安装",
                         color = Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold

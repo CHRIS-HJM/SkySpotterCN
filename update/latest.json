@@ -1,0 +1,16 @@
+{
+  "versionName": "1.2.1",
+  "versionCode": 5,
+  "title": "天际雷达 v1.2.1",
+  "releaseNotes": "1. 新增国内免代理直连检查更新：并行探测香港/国内加速节点、Fastly/GCore/jsDelivr CDN 与 GitHub 官方源，无须翻墙即可秒查新版。\n2. 新增多线路国内加速下载与自动容灾：内置 4 条国内实测可用加速线路 + ZIP/APK 文件头校验，单条线路超时自动切换下一条，下载完成后自动拉起安装。\n3. 支持云端动态下发加速线路与国内直链，后续无需改代码即可随时维护更新通道。",
+  "releasePageUrl": "https://github.com/CHRIS-HJM/SkySpotterCN/releases/tag/v1.2.1",
+  "apkUrl": "https://github.com/CHRIS-HJM/SkySpotterCN/releases/download/v1.2.1/SkySpotterCN-v1.2.1.apk",
+  "apkSizeBytes": 17834778,
+  "cnApkUrls": [],
+  "mirrorPrefixes": [
+    "https://hk.gh-proxy.com/",
+    "https://gh-proxy.com/",
+    "https://v6.gh-proxy.com/",
+    "https://ghfile.geekertao.top/"
+  ]
+}

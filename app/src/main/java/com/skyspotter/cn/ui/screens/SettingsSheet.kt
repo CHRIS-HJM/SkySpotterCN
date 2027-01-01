@@ -638,7 +638,7 @@ fun SettingsSheet(
                                         onOpenUpdateDialog(res.release)
                                     }
                                     is UpdateCheckResult.UpToDate -> {
-                                        updateStatusHint = "已是最新版本 (v${res.currentVersion})"
+                                        updateStatusHint = "已是最新版本 v${res.currentVersion}（${res.channelName}）"
                                         Toast.makeText(context, "当前已是最新版本 v${res.currentVersion}", Toast.LENGTH_SHORT).show()
                                     }
                                     is UpdateCheckResult.Error -> {
@@ -663,10 +663,10 @@ fun SettingsSheet(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = when {
-                            isCheckingUpdate -> "正在连接 GitHub 检查最新版本..."
+                            isCheckingUpdate -> "正在通过国内加速节点检查最新版本..."
                             availableUpdate != null -> "发现新版本 v${availableUpdate.versionName}，点按立即更新"
                             !updateStatusHint.isNullOrBlank() -> updateStatusHint!!
-                            else -> "当前版本 v$currentVersion · 检测 GitHub 最新发行版"
+                            else -> "当前版本 v$currentVersion · 支持国内免代理直连更新"
                         },
                         color = if (availableUpdate != null) palette.accent else palette.textSecondary,
                         fontSize = 12.sp
