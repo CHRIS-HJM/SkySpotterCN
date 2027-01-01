@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,13 +51,13 @@ private enum class ForecastFilter(val label: String) {
 }
 
 private val quickRareWatchTypes = listOf(
-    "A388" to "A380",
-    "B748" to "747-8",
-    "B744" to "747-400",
+    "A388" to "A380-800",
+    "B748" to "B747-8",
+    "B744" to "B747-400",
     "C919" to "C919",
     "A124" to "安-124",
     "MD11" to "MD-11",
-    "A337" to "大白鲸",
+    "A337" to "A330-743L",
     "A35K" to "A350-1000"
 )
 
@@ -240,7 +241,7 @@ private fun ColumnScope.PlannedArrivalsTab(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.EventNote,
+                    imageVector = Icons.AutoMirrored.Rounded.EventNote,
                     contentDescription = null,
                     tint = palette.textTertiary,
                     modifier = Modifier.size(30.dp)

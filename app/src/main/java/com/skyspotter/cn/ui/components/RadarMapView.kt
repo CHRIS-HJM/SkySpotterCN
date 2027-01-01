@@ -24,6 +24,28 @@ data class CameraCommand(
     val zoom: Double? = null
 )
 
+/**
+ * Pre-computed render model so draw() runs with zero GC allocations at smooth 60 FPS.
+ */
+private data class RenderAircraft(
+    val hex: String,
+    val mapLat: Double,
+    val mapLon: Double,
+    val trackDeg: Float,
+    val tier: RarityTier,
+    val silhouette: AircraftSilhouette,
+    val isSelected: Boolean,
+    val onGround: Boolean,
+    val label: String?
+)
+
+private data class RenderTrail(
+    val hex: String,
+    val tier: RarityTier,
+    val isSelected: Boolean,
+    val mapCoords: FloatArray // interleaved [lat0, lon0, lat1, lon1, ...]
+)
+
 @Composable
 fun RadarMapView(
     modifier: Modifier = Modifier,
@@ -39,25 +61,119 @@ fun RadarMapView(
     onSelectAircraft: (String?) -> Unit
 ) {
     val overlayState = remember { RadarOverlayHolder() }
-    overlayState.isDark = isDark
-    overlayState.settings = settings
-    overlayState.focusAirport = focusAirport
-    overlayState.userLat = userLat
-    overlayState.userLon = userLon
-    overlayState.aircraft = aircraft
-    overlayState.trails = trails
-    overlayState.selectedHex = selectedHex
-    overlayState.onSelectAircraft = onSelectAircraft
-
     val lastAppliedTileKey = remember { mutableStateOf("") }
     val lastCameraId = remember { mutableStateOf(-1L) }
+    val lastRenderVersion = remember { mutableStateOf(-1L) }
 
     val useGcj = when (settings.mapSource) {
         MapSourceType.AMAP_STD, MapSourceType.AMAP_SAT -> true
         MapSourceType.CUSTOM_XYZ -> settings.customTileUsesGcj02
         else -> false
     }
-    overlayState.useGcj02 = useGcj
+
+    // Pre-sort & pre-project map coordinates ONLY when radar data changes (not during map pan/zoom!)
+    val renderSnapshot = remember(
+        aircraft, trails, selectedHex, isDark, useGcj,
+        settings.showAircraftLabels, settings.showFlightTrails,
+        settings.showRunwayLines, settings.showRangeRings,
+        settings.focusMode, focusAirport.iata, userLat, userLon
+    ) {
+        val centerLat = if (settings.focusMode == RadarFocusMode.NEARBY && userLat != null) userLat else focusAirport.lat
+        val centerLon = if (settings.focusMode == RadarFocusMode.NEARBY && userLon != null) userLon else focusAirport.lon
+        val (cLat, cLon) = toMapCoord(centerLat, centerLon, useGcj)
+        val (apLat, apLon) = toMapCoord(focusAirport.lat, focusAirport.lon, useGcj)
+
+        // Pre-compute range ring edge coordinates
+        val ringEdges = if (settings.showRangeRings) {
+            listOf(15.0, 40.0, 80.0).map { km ->
+                val (eLat, eLon) = CoordTransform.destinationPoint(centerLat, centerLon, 90.0, km)
+                val (meLat, meLon) = toMapCoord(eLat, eLon, useGcj)
+                Triple(km.toInt(), meLat, meLon)
+            }
+        } else emptyList()
+
+        // Pre-compute extended runway endpoint coordinates
+        val runwayEnds = if (settings.showRunwayLines) {
+            val hdg1 = focusAirport.primaryRunwayHeading
+            val hdg2 = (hdg1 + 180.0) % 360.0
+            listOf(hdg1, hdg2).map { hdg ->
+                val (endLat, endLon) = CoordTransform.destinationPoint(focusAirport.lat, focusAirport.lon, hdg, 26.0)
+                toMapCoord(endLat, endLon, useGcj)
+            }
+        } else emptyList()
+
+        // Pre-sort aircraft once (lowest rarity first, selected on very top)
+        val sortedAircraft = aircraft
+            .sortedBy { it.rarity.tier.rank * 10 + (if (it.hex == selectedHex) 100 else 0) }
+            .map { ac ->
+                val (aLat, aLon) = toMapCoord(ac.lat, ac.lon, useGcj)
+                val isSelected = ac.hex == selectedHex
+                val showLabel = settings.showAircraftLabels &&
+                    (ac.rarity.tier.rank >= RarityTier.RARE.rank || isSelected)
+                val label = if (showLabel) {
+                    buildString {
+                        append(ac.typeCode.ifBlank { ac.registration.ifBlank { ac.callsign } })
+                        if (ac.registration.isNotBlank() && ac.typeCode.isNotBlank()) {
+                            append(" ")
+                            append(ac.registration)
+                        }
+                        when {
+                            ac.onGround -> append(" · ${ac.status.shortLabel}")
+                            ac.etaMinutesToFocus != null -> append(" · ${ac.etaMinutesToFocus}m")
+                            else -> append(" · ${ac.status.shortLabel}")
+                        }
+                    }
+                } else null
+
+                RenderAircraft(
+                    hex = ac.hex,
+                    mapLat = aLat,
+                    mapLon = aLon,
+                    trackDeg = ac.trackDegrees.toFloat(),
+                    tier = ac.rarity.tier,
+                    silhouette = ac.silhouette,
+                    isSelected = isSelected,
+                    onGround = ac.onGround,
+                    label = label
+                )
+            }
+
+        // Pre-compute trail map coordinates (skip common trails when many aircraft to stay ultra smooth)
+        val renderTrails = if (settings.showFlightTrails) {
+            val highDensity = aircraft.size > 80
+            aircraft.mapNotNull { ac ->
+                if (ac.onGround) return@mapNotNull null
+                if (highDensity && ac.rarity.tier == RarityTier.COMMON && ac.hex != selectedHex) return@mapNotNull null
+                val pts = trails[ac.hex] ?: return@mapNotNull null
+                if (pts.size < 2) return@mapNotNull null
+                val coords = FloatArray(pts.size * 2)
+                for (i in pts.indices) {
+                    val (tLat, tLon) = toMapCoord(pts[i].lat, pts[i].lon, useGcj)
+                    coords[i * 2] = tLat.toFloat()
+                    coords[i * 2 + 1] = tLon.toFloat()
+                }
+                RenderTrail(ac.hex, ac.rarity.tier, ac.hex == selectedHex, coords)
+            }
+        } else emptyList()
+
+        RenderSnapshot(
+            version = System.nanoTime(),
+            isDark = isDark,
+            centerMapLat = cLat,
+            centerMapLon = cLon,
+            airportMapLat = apLat,
+            airportMapLon = apLon,
+            airportIata = focusAirport.iata,
+            ringEdges = ringEdges,
+            runwayEnds = runwayEnds,
+            aircraft = sortedAircraft,
+            trails = renderTrails,
+            selected = sortedAircraft.firstOrNull { it.isSelected }
+        )
+    }
+
+    overlayState.snapshot = renderSnapshot
+    overlayState.onSelectAircraft = onSelectAircraft
 
     AndroidView(
         modifier = modifier,
@@ -67,7 +183,9 @@ fun RadarMapView(
                 zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
                 minZoomLevel = 4.5
                 maxZoomLevel = 16.5
-                isTilesScaledToDpi = true
+                isTilesScaledToDpi = false
+                isHorizontalMapRepetitionEnabled = false
+                isVerticalMapRepetitionEnabled = false
                 val (initLat, initLon) = toMapCoord(focusAirport.lat, focusAirport.lon, useGcj)
                 controller.setZoom(9.2)
                 controller.setCenter(GeoPoint(initLat, initLon))
@@ -75,7 +193,7 @@ fun RadarMapView(
             }
         },
         update = { mapView ->
-            // 1. Update tile source and OLED dark filter when theme or source changes
+            // 1. Update tile source and OLED dark filter ONLY when theme or source changes
             val tileKey = "${settings.mapSource.name}|$isDark|${settings.customTileUrl}"
             if (lastAppliedTileKey.value != tileKey) {
                 lastAppliedTileKey.value = tileKey
@@ -84,15 +202,14 @@ fun RadarMapView(
                 mapView.overlayManager.tilesOverlay.loadingBackgroundColor =
                     if (isDark) Color.BLACK else Color.parseColor("#F2F2F7")
                 mapView.overlayManager.tilesOverlay.loadingLineColor =
-                    if (isDark) Color.parseColor("#1C1C1E") else Color.parseColor("#E5E5EA")
+                    if (isDark) Color.parseColor("#161618") else Color.parseColor("#E5E5EA")
 
-                // Apply sleek dark radar filter when using light-only maps (AMap Std / OSM) in True Black mode
                 if (isDark && (settings.mapSource == MapSourceType.AMAP_STD || settings.mapSource == MapSourceType.OSM)) {
                     val matrix = ColorMatrix(
                         floatArrayOf(
-                            -0.88f, 0f, 0f, 0f, 235f,
-                            0f, -0.88f, 0f, 0f, 235f,
-                            0f, 0f, -0.88f, 0f, 240f,
+                            -0.92f, 0f, 0f, 0f, 232f,
+                            0f, -0.92f, 0f, 0f, 232f,
+                            0f, 0f, -0.92f, 0f, 238f,
                             0f, 0f, 0f, 1f, 0f
                         )
                     )
@@ -102,16 +219,20 @@ fun RadarMapView(
                 }
             }
 
-            // 2. Apply explicit camera jump command (center on airport / user / selected aircraft)
+            // 2. Apply explicit camera jump command
             if (cameraCommand != null && cameraCommand.id != lastCameraId.value) {
                 lastCameraId.value = cameraCommand.id
                 val (cLat, cLon) = toMapCoord(cameraCommand.lat, cameraCommand.lon, useGcj)
                 val target = GeoPoint(cLat, cLon)
-                cameraCommand.zoom?.let { mapView.controller.animateTo(target, it, 550L) }
+                cameraCommand.zoom?.let { mapView.controller.animateTo(target, it, 420L) }
                     ?: mapView.controller.animateTo(target)
             }
 
-            mapView.invalidate()
+            // 3. Only redraw overlay when radar data snapshot actually changed
+            if (lastRenderVersion.value != renderSnapshot.version) {
+                lastRenderVersion.value = renderSnapshot.version
+                mapView.postInvalidate()
+            }
         }
     )
 }
@@ -122,29 +243,6 @@ private fun toMapCoord(lat: Double, lon: Double, useGcj: Boolean): Pair<Double, 
 
 private fun createTileSource(settings: AppSettings, isDark: Boolean): OnlineTileSourceBase {
     return when (settings.mapSource) {
-        MapSourceType.MINIMAL -> {
-            if (isDark) {
-                XYTileSource(
-                    "CartoDark",
-                    0, 18, 256, ".png",
-                    arrayOf(
-                        "https://a.basemaps.cartocdn.com/dark_all/",
-                        "https://b.basemaps.cartocdn.com/dark_all/",
-                        "https://c.basemaps.cartocdn.com/dark_all/"
-                    )
-                )
-            } else {
-                XYTileSource(
-                    "CartoLight",
-                    0, 18, 256, ".png",
-                    arrayOf(
-                        "https://a.basemaps.cartocdn.com/light_all/",
-                        "https://b.basemaps.cartocdn.com/light_all/",
-                        "https://c.basemaps.cartocdn.com/light_all/"
-                    )
-                )
-            }
-        }
         MapSourceType.AMAP_STD -> object : OnlineTileSourceBase(
             "AMapStd", 1, 18, 256, ".png",
             arrayOf(
@@ -177,6 +275,29 @@ private fun createTileSource(settings: AppSettings, isDark: Boolean): OnlineTile
                 return "$baseUrl?style=6&x=$x&y=$y&z=$z"
             }
         }
+        MapSourceType.MINIMAL -> {
+            if (isDark) {
+                XYTileSource(
+                    "CartoDark",
+                    0, 18, 256, ".png",
+                    arrayOf(
+                        "https://a.basemaps.cartocdn.com/dark_all/",
+                        "https://b.basemaps.cartocdn.com/dark_all/",
+                        "https://c.basemaps.cartocdn.com/dark_all/"
+                    )
+                )
+            } else {
+                XYTileSource(
+                    "CartoLight",
+                    0, 18, 256, ".png",
+                    arrayOf(
+                        "https://a.basemaps.cartocdn.com/light_all/",
+                        "https://b.basemaps.cartocdn.com/light_all/",
+                        "https://c.basemaps.cartocdn.com/light_all/"
+                    )
+                )
+            }
+        }
         MapSourceType.OSM -> TileSourceFactory.MAPNIK
         MapSourceType.CUSTOM_XYZ -> {
             val tmpl = settings.customTileUrl.trim()
@@ -193,22 +314,30 @@ private fun createTileSource(settings: AppSettings, isDark: Boolean): OnlineTile
                     }
                 }
             } else {
-                createTileSource(settings.copy(mapSource = MapSourceType.MINIMAL), isDark)
+                createTileSource(settings.copy(mapSource = MapSourceType.AMAP_STD), isDark)
             }
         }
     }
 }
 
+private data class RenderSnapshot(
+    val version: Long = 0L,
+    val isDark: Boolean = true,
+    val centerMapLat: Double = 31.1443,
+    val centerMapLon: Double = 121.8083,
+    val airportMapLat: Double = 31.1443,
+    val airportMapLon: Double = 121.8083,
+    val airportIata: String = "PVG",
+    val ringEdges: List<Triple<Int, Double, Double>> = emptyList(),
+    val runwayEnds: List<Pair<Double, Double>> = emptyList(),
+    val aircraft: List<RenderAircraft> = emptyList(),
+    val trails: List<RenderTrail> = emptyList(),
+    val selected: RenderAircraft? = null
+)
+
 private class RadarOverlayHolder {
-    var isDark: Boolean = true
-    var useGcj02: Boolean = false
-    var settings: AppSettings = AppSettings()
-    var focusAirport: Airport = AirportCatalog.all.first()
-    var userLat: Double? = null
-    var userLon: Double? = null
-    var aircraft: List<Aircraft> = emptyList()
-    var trails: Map<String, List<TrailPoint>> = emptyMap()
-    var selectedHex: String? = null
+    @Volatile
+    var snapshot: RenderSnapshot = RenderSnapshot()
     var onSelectAircraft: (String?) -> Unit = {}
 }
 
@@ -230,238 +359,252 @@ private class RadarCanvasOverlay(private val holder: RadarOverlayHolder) : Overl
     }
     private val chipBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
-    private val screenHitPoints = mutableListOf<Triple<String, Float, Float>>()
+    // Reusable scratch objects (ZERO per-frame object allocations!)
+    private val scratchGeo = GeoPoint(0.0, 0.0)
+    private val scratchPt = Point()
+    private val centerPt = Point()
+    private val apPt = Point()
+    private val scratchRect = RectF()
+    private val scratchTrailPath = Path()
+
+    // Pre-built unit-scale aircraft paths (scaled via canvas.scale instead of rebuilding paths!)
+    private val widePath = buildBaseAircraftPath(AircraftSilhouette.QUAD_OR_WIDE)
+    private val bizjetPath = buildBaseAircraftPath(AircraftSilhouette.BIZJET)
+    private val narrowPath = buildBaseAircraftPath(AircraftSilhouette.NARROW)
+
+    // Parallel primitive arrays for zero-allocation hit-testing
+    private val hitHexes = ArrayList<String>(256)
+    private var hitXs = FloatArray(256)
+    private var hitYs = FloatArray(256)
 
     override fun draw(canvas: Canvas, mapView: MapView, shadow: Boolean) {
         if (shadow) return
         val proj = mapView.projection ?: return
+        val snap = holder.snapshot
         val density = mapView.resources.displayMetrics.density
-        val isDark = holder.isDark
-        val settings = holder.settings
-        val airport = holder.focusAirport
-        val useGcj = holder.useGcj02
+        val isDark = snap.isDark
+        val cw = canvas.width.toFloat()
+        val ch = canvas.height.toFloat()
 
-        val centerLat = if (settings.focusMode == RadarFocusMode.NEARBY && holder.userLat != null) {
-            holder.userLat!!
-        } else airport.lat
-        val centerLon = if (settings.focusMode == RadarFocusMode.NEARBY && holder.userLon != null) {
-            holder.userLon!!
-        } else airport.lon
+        scratchGeo.setCoords(snap.centerMapLat, snap.centerMapLon)
+        proj.toPixels(scratchGeo, centerPt)
 
-        val (cLat, cLon) = toMapCoord(centerLat, centerLon, useGcj)
-        val centerPt = proj.toPixels(GeoPoint(cLat, cLon), null)
-
-        // 1. Subtle concentric range rings
-        if (settings.showRangeRings) {
+        // 1. Concentric range rings
+        if (snap.ringEdges.isNotEmpty()) {
             ringPaint.color = if (isDark) Color.argb(46, 255, 255, 255) else Color.argb(42, 0, 0, 0)
             ringPaint.strokeWidth = 1f * density
             textPaint.textSize = 10f * density
             textPaint.color = if (isDark) Color.argb(120, 255, 255, 255) else Color.argb(120, 0, 0, 0)
 
-            for (km in listOf(15.0, 40.0, 80.0)) {
-                val (edgeLat, edgeLon) = CoordTransform.destinationPoint(centerLat, centerLon, 90.0, km)
-                val (mEdgeLat, mEdgeLon) = toMapCoord(edgeLat, edgeLon, useGcj)
-                val edgePt = proj.toPixels(GeoPoint(mEdgeLat, mEdgeLon), null)
-                val radiusPx = hypot((edgePt.x - centerPt.x).toDouble(), (edgePt.y - centerPt.y).toDouble()).toFloat()
-                if (radiusPx > 16f && radiusPx < max(canvas.width, canvas.height) * 1.5f) {
+            for (i in snap.ringEdges.indices) {
+                val (km, eLat, eLon) = snap.ringEdges[i]
+                scratchGeo.setCoords(eLat, eLon)
+                proj.toPixels(scratchGeo, scratchPt)
+                val radiusPx = hypot((scratchPt.x - centerPt.x).toDouble(), (scratchPt.y - centerPt.y).toDouble()).toFloat()
+                if (radiusPx > 16f && radiusPx < max(cw, ch) * 1.5f) {
                     canvas.drawCircle(centerPt.x.toFloat(), centerPt.y.toFloat(), radiusPx, ringPaint)
-                    canvas.drawText("${km.toInt()}km", centerPt.x + 4f * density, centerPt.y - radiusPx + 12f * density, textPaint)
+                    canvas.drawText("${km}km", centerPt.x + 4f * density, centerPt.y - radiusPx + 12f * density, textPaint)
                 }
             }
         }
 
-        // 2. Airport marker & final approach extended runway guidelines
-        val (apLat, apLon) = toMapCoord(airport.lat, airport.lon, useGcj)
-        val apPt = proj.toPixels(GeoPoint(apLat, apLon), null)
-        if (settings.showRunwayLines) {
+        // 2. Airport marker & extended runway approach lines
+        scratchGeo.setCoords(snap.airportMapLat, snap.airportMapLon)
+        proj.toPixels(scratchGeo, apPt)
+        if (snap.runwayEnds.isNotEmpty()) {
             runwayPaint.color = if (isDark) Color.argb(130, 10, 132, 255) else Color.argb(135, 0, 122, 255)
             runwayPaint.strokeWidth = 1.4f * density
-            val hdg1 = airport.primaryRunwayHeading
-            val hdg2 = (hdg1 + 180.0) % 360.0
-            for (hdg in listOf(hdg1, hdg2)) {
-                val (endLat, endLon) = CoordTransform.destinationPoint(airport.lat, airport.lon, hdg, 26.0)
-                val (mEndLat, mEndLon) = toMapCoord(endLat, endLon, useGcj)
-                val endPt = proj.toPixels(GeoPoint(mEndLat, mEndLon), null)
-                canvas.drawLine(apPt.x.toFloat(), apPt.y.toFloat(), endPt.x.toFloat(), endPt.y.toFloat(), runwayPaint)
+            for (i in snap.runwayEnds.indices) {
+                val (endLat, endLon) = snap.runwayEnds[i]
+                scratchGeo.setCoords(endLat, endLon)
+                proj.toPixels(scratchGeo, scratchPt)
+                canvas.drawLine(apPt.x.toFloat(), apPt.y.toFloat(), scratchPt.x.toFloat(), scratchPt.y.toFloat(), runwayPaint)
             }
         }
-        // Minimal airport center dot + code
         iconFillPaint.color = if (isDark) Color.WHITE else Color.BLACK
         canvas.drawCircle(apPt.x.toFloat(), apPt.y.toFloat(), 4f * density, iconFillPaint)
         textPaint.textSize = 11f * density
         textPaint.color = if (isDark) Color.WHITE else Color.BLACK
-        canvas.drawText(airport.iata, apPt.x + 7f * density, apPt.y + 4f * density, textPaint)
+        canvas.drawText(snap.airportIata, apPt.x + 7f * density, apPt.y + 4f * density, textPaint)
 
-        // 3. Draw flight trails
-        if (settings.showFlightTrails) {
-            trailPaint.strokeWidth = 1.8f * density
-            for (ac in holder.aircraft) {
-                val pts = holder.trails[ac.hex] ?: continue
-                if (pts.size < 2) continue
-                val baseColor = ac.rarity.tier.colorInt(isDark)
+        // 3. Flight trails (reusing a single Path object)
+        if (snap.trails.isNotEmpty()) {
+            trailPaint.strokeWidth = 1.7f * density
+            for (i in snap.trails.indices) {
+                val trail = snap.trails[i]
+                val coords = trail.mapCoords
+                val baseColor = trail.tier.colorInt(isDark)
                 trailPaint.color = Color.argb(
-                    if (ac.hex == holder.selectedHex) 220 else if (ac.rarity.tier == RarityTier.COMMON) 80 else 145,
+                    if (trail.isSelected) 220 else if (trail.tier == RarityTier.COMMON) 75 else 145,
                     Color.red(baseColor),
                     Color.green(baseColor),
                     Color.blue(baseColor)
                 )
-                val path = Path()
-                pts.forEachIndexed { idx, tp ->
-                    val (tLat, tLon) = toMapCoord(tp.lat, tp.lon, useGcj)
-                    val px = proj.toPixels(GeoPoint(tLat, tLon), null)
-                    if (idx == 0) path.moveTo(px.x.toFloat(), px.y.toFloat())
-                    else path.lineTo(px.x.toFloat(), px.y.toFloat())
+                scratchTrailPath.rewind()
+                var idx = 0
+                while (idx < coords.size) {
+                    scratchGeo.setCoords(coords[idx].toDouble(), coords[idx + 1].toDouble())
+                    proj.toPixels(scratchGeo, scratchPt)
+                    if (idx == 0) scratchTrailPath.moveTo(scratchPt.x.toFloat(), scratchPt.y.toFloat())
+                    else scratchTrailPath.lineTo(scratchPt.x.toFloat(), scratchPt.y.toFloat())
+                    idx += 2
                 }
-                canvas.drawPath(path, trailPaint)
+                canvas.drawPath(scratchTrailPath, trailPaint)
             }
         }
 
-        // 4. Dashed tracking line for selected aircraft to focus airport
-        val selectedAc = holder.aircraft.firstOrNull { it.hex == holder.selectedHex }
-        if (selectedAc != null) {
-            val (sLat, sLon) = toMapCoord(selectedAc.lat, selectedAc.lon, useGcj)
-            val sPt = proj.toPixels(GeoPoint(sLat, sLon), null)
-            val c = selectedAc.rarity.tier.colorInt(isDark)
+        // 4. Dashed tracking line for selected aircraft
+        val sel = snap.selected
+        if (sel != null) {
+            scratchGeo.setCoords(sel.mapLat, sel.mapLon)
+            proj.toPixels(scratchGeo, scratchPt)
+            val c = sel.tier.colorInt(isDark)
             trackLinePaint.color = Color.argb(180, Color.red(c), Color.green(c), Color.blue(c))
             trackLinePaint.strokeWidth = 1.8f * density
-            canvas.drawLine(sPt.x.toFloat(), sPt.y.toFloat(), apPt.x.toFloat(), apPt.y.toFloat(), trackLinePaint)
+            canvas.drawLine(scratchPt.x.toFloat(), scratchPt.y.toFloat(), apPt.x.toFloat(), apPt.y.toFloat(), trackLinePaint)
         }
 
-        // 5. Draw aircraft icons ordered from lowest rarity to highest so Legendary stays on top
-        screenHitPoints.clear()
-        val ordered = holder.aircraft.sortedBy {
-            it.rarity.tier.rank * 10 + (if (it.hex == holder.selectedHex) 100 else 0)
+        // 5. Aircraft icons (pre-sorted, zero allocations)
+        hitHexes.clear()
+        val list = snap.aircraft
+        if (hitXs.size < list.size) {
+            hitXs = FloatArray(list.size + 64)
+            hitYs = FloatArray(list.size + 64)
         }
 
-        for (ac in ordered) {
-            val (aLat, aLon) = toMapCoord(ac.lat, ac.lon, useGcj)
-            val pt = proj.toPixels(GeoPoint(aLat, aLon), null)
-            val x = pt.x.toFloat()
-            val y = pt.y.toFloat()
-            if (x < -80 || x > canvas.width + 80 || y < -80 || y > canvas.height + 80) continue
+        textPaint.textSize = 10f * density
+        val padX = 5f * density
+        val padY = 3f * density
 
-            screenHitPoints.add(Triple(ac.hex, x, y))
+        for (i in list.indices) {
+            val ac = list[i]
+            scratchGeo.setCoords(ac.mapLat, ac.mapLon)
+            proj.toPixels(scratchGeo, scratchPt)
+            val x = scratchPt.x.toFloat()
+            val y = scratchPt.y.toFloat()
+            if (x < -80f || x > cw + 80f || y < -80f || y > ch + 80f) continue
 
-            val isSelected = ac.hex == holder.selectedHex
-            val color = ac.rarity.tier.colorInt(isDark)
+            val hitIdx = hitHexes.size
+            hitHexes.add(ac.hex)
+            hitXs[hitIdx] = x
+            hitYs[hitIdx] = y
+
+            val color = ac.tier.colorInt(isDark)
             val scale = when {
-                isSelected -> 1.28f
-                ac.rarity.tier == RarityTier.LEGENDARY -> 1.18f
-                ac.rarity.tier == RarityTier.EPIC -> 1.08f
-                ac.rarity.tier == RarityTier.RARE -> 0.98f
-                else -> 0.80f
+                ac.isSelected -> 1.28f
+                ac.tier == RarityTier.LEGENDARY -> 1.18f
+                ac.tier == RarityTier.EPIC -> 1.08f
+                ac.tier == RarityTier.RARE -> 0.98f
+                else -> 0.78f
             } * density
 
-            // Subtle halo for legendary or selected aircraft
-            if (isSelected || ac.rarity.tier == RarityTier.LEGENDARY) {
-                iconFillPaint.color = Color.argb(if (isSelected) 55 else 38, Color.red(color), Color.green(color), Color.blue(color))
-                canvas.drawCircle(x, y, 18f * density, iconFillPaint)
-                if (isSelected) {
+            // Subtle halo for legendary, selected, or rare ground aircraft at the airport
+            if (ac.isSelected || ac.tier == RarityTier.LEGENDARY || (ac.onGround && ac.tier.rank >= RarityTier.RARE.rank)) {
+                iconFillPaint.color = Color.argb(
+                    if (ac.isSelected) 55 else if (ac.onGround) 42 else 36,
+                    Color.red(color), Color.green(color), Color.blue(color)
+                )
+                canvas.drawCircle(x, y, if (ac.onGround) 14f * density else 17f * density, iconFillPaint)
+                if (ac.isSelected || ac.onGround) {
                     iconStrokePaint.color = color
-                    iconStrokePaint.strokeWidth = 1.6f * density
-                    canvas.drawCircle(x, y, 18f * density, iconStrokePaint)
+                    iconStrokePaint.strokeWidth = (if (ac.isSelected) 1.6f else 1.1f) * density
+                    canvas.drawCircle(x, y, if (ac.onGround) 14f * density else 17f * density, iconStrokePaint)
                 }
             }
 
-            // Draw rotated crisp aircraft vector silhouette
+            // Draw rotated pre-built aircraft silhouette
+            val unitPath = when (ac.silhouette) {
+                AircraftSilhouette.QUAD_OR_WIDE, AircraftSilhouette.CARGO -> widePath
+                AircraftSilhouette.BIZJET -> bizjetPath
+                AircraftSilhouette.NARROW -> narrowPath
+            }
             canvas.save()
             canvas.translate(x, y)
-            canvas.rotate(ac.trackDegrees.toFloat())
-            val planePath = buildAircraftPath(ac.silhouette, scale)
+            canvas.rotate(ac.trackDeg)
+            canvas.scale(scale, scale)
             iconFillPaint.color = color
-            canvas.drawPath(planePath, iconFillPaint)
+            canvas.drawPath(unitPath, iconFillPaint)
             iconStrokePaint.color = if (isDark) Color.argb(180, 0, 0, 0) else Color.argb(140, 255, 255, 255)
-            iconStrokePaint.strokeWidth = 0.9f * density
-            canvas.drawPath(planePath, iconStrokePaint)
+            iconStrokePaint.strokeWidth = 0.9f / (scale / density)
+            canvas.drawPath(unitPath, iconStrokePaint)
             canvas.restore()
 
-            // Optional clean compact pill label
-            val showLabel = settings.showAircraftLabels &&
-                (ac.rarity.tier.rank >= RarityTier.RARE.rank || isSelected)
-            if (showLabel) {
-                val label = buildString {
-                    append(ac.registration.ifBlank { ac.callsign })
-                    if (ac.typeCode.isNotBlank()) append(" ${ac.typeCode}")
-                    ac.etaMinutesToFocus?.let { append(" · ${it}m") }
-                }
-                textPaint.textSize = 10f * density
+            // Crisp pill label
+            val label = ac.label
+            if (label != null) {
                 val tw = textPaint.measureText(label)
-                val padX = 5f * density
-                val padY = 3f * density
-                val rect = RectF(
+                scratchRect.set(
                     x + 12f * density,
                     y - 9f * density - padY,
-                    x + 12f * density + tw + padX * 2,
+                    x + 12f * density + tw + padX * 2f,
                     y + 4f * density + padY
                 )
-                chipBgPaint.color = if (isDark) Color.argb(205, 20, 20, 22) else Color.argb(225, 255, 255, 255)
-                canvas.drawRoundRect(rect, 5f * density, 5f * density, chipBgPaint)
-                textPaint.color = if (ac.rarity.tier.rank >= RarityTier.EPIC.rank) color else if (isDark) Color.WHITE else Color.BLACK
-                canvas.drawText(label, rect.left + padX, y + 2f * density, textPaint)
+                chipBgPaint.color = if (isDark) Color.argb(210, 20, 20, 22) else Color.argb(230, 255, 255, 255)
+                canvas.drawRoundRect(scratchRect, 5f * density, 5f * density, chipBgPaint)
+                textPaint.color = if (ac.tier.rank >= RarityTier.EPIC.rank) color else if (isDark) Color.WHITE else Color.BLACK
+                canvas.drawText(label, scratchRect.left + padX, y + 2f * density, textPaint)
             }
         }
     }
 
-    private fun buildAircraftPath(silhouette: AircraftSilhouette, s: Float): Path {
+    private fun buildBaseAircraftPath(silhouette: AircraftSilhouette): Path {
         val p = Path()
         when (silhouette) {
             AircraftSilhouette.QUAD_OR_WIDE, AircraftSilhouette.CARGO -> {
-                // Widebody / Heavy jet silhouette pointing north (0 deg)
-                p.moveTo(0f, -13f * s)
-                p.lineTo(1.8f * s, -6f * s)
-                p.lineTo(12.5f * s, 0.5f * s)
-                p.lineTo(12.5f * s, 3.0f * s)
-                p.lineTo(2.0f * s, 0.5f * s)
-                p.lineTo(1.6f * s, 8.2f * s)
-                p.lineTo(5.2f * s, 10.6f * s)
-                p.lineTo(5.2f * s, 12.4f * s)
-                p.lineTo(0f, 11.0f * s)
-                p.lineTo(-5.2f * s, 12.4f * s)
-                p.lineTo(-5.2f * s, 10.6f * s)
-                p.lineTo(-1.6f * s, 8.2f * s)
-                p.lineTo(-2.0f * s, 0.5f * s)
-                p.lineTo(-12.5f * s, 3.0f * s)
-                p.lineTo(-12.5f * s, 0.5f * s)
-                p.lineTo(-1.8f * s, -6f * s)
+                p.moveTo(0f, -13f)
+                p.lineTo(1.8f, -6f)
+                p.lineTo(12.5f, 0.5f)
+                p.lineTo(12.5f, 3.0f)
+                p.lineTo(2.0f, 0.5f)
+                p.lineTo(1.6f, 8.2f)
+                p.lineTo(5.2f, 10.6f)
+                p.lineTo(5.2f, 12.4f)
+                p.lineTo(0f, 11.0f)
+                p.lineTo(-5.2f, 12.4f)
+                p.lineTo(-5.2f, 10.6f)
+                p.lineTo(-1.6f, 8.2f)
+                p.lineTo(-2.0f, 0.5f)
+                p.lineTo(-12.5f, 3.0f)
+                p.lineTo(-12.5f, 0.5f)
+                p.lineTo(-1.8f, -6f)
                 p.close()
             }
             AircraftSilhouette.BIZJET -> {
-                // Sleek swept-wing business jet
-                p.moveTo(0f, -11.5f * s)
-                p.lineTo(1.2f * s, -4.5f * s)
-                p.lineTo(9.5f * s, 2.0f * s)
-                p.lineTo(9.5f * s, 3.6f * s)
-                p.lineTo(1.3f * s, 1.5f * s)
-                p.lineTo(1.1f * s, 7.6f * s)
-                p.lineTo(4.5f * s, 9.8f * s)
-                p.lineTo(4.5f * s, 11.0f * s)
-                p.lineTo(0f, 9.8f * s)
-                p.lineTo(-4.5f * s, 11.0f * s)
-                p.lineTo(-4.5f * s, 9.8f * s)
-                p.lineTo(-1.1f * s, 7.6f * s)
-                p.lineTo(-1.3f * s, 1.5f * s)
-                p.lineTo(-9.5f * s, 3.6f * s)
-                p.lineTo(-9.5f * s, 2.0f * s)
-                p.lineTo(-1.2f * s, -4.5f * s)
+                p.moveTo(0f, -11.5f)
+                p.lineTo(1.2f, -4.5f)
+                p.lineTo(9.5f, 2.0f)
+                p.lineTo(9.5f, 3.6f)
+                p.lineTo(1.3f, 1.5f)
+                p.lineTo(1.1f, 7.6f)
+                p.lineTo(4.5f, 9.8f)
+                p.lineTo(4.5f, 11.0f)
+                p.lineTo(0f, 9.8f)
+                p.lineTo(-4.5f, 11.0f)
+                p.lineTo(-4.5f, 9.8f)
+                p.lineTo(-1.1f, 7.6f)
+                p.lineTo(-1.3f, 1.5f)
+                p.lineTo(-9.5f, 3.6f)
+                p.lineTo(-9.5f, 2.0f)
+                p.lineTo(-1.2f, -4.5f)
                 p.close()
             }
             AircraftSilhouette.NARROW -> {
-                p.moveTo(0f, -11f * s)
-                p.lineTo(1.4f * s, -4.5f * s)
-                p.lineTo(10f * s, 0.8f * s)
-                p.lineTo(10f * s, 2.7f * s)
-                p.lineTo(1.5f * s, 0.7f * s)
-                p.lineTo(1.2f * s, 7.2f * s)
-                p.lineTo(4.2f * s, 9.3f * s)
-                p.lineTo(4.2f * s, 10.8f * s)
-                p.lineTo(0f, 9.6f * s)
-                p.lineTo(-4.2f * s, 10.8f * s)
-                p.lineTo(-4.2f * s, 9.3f * s)
-                p.lineTo(-1.2f * s, 7.2f * s)
-                p.lineTo(-1.5f * s, 0.7f * s)
-                p.lineTo(-10f * s, 2.7f * s)
-                p.lineTo(-10f * s, 0.8f * s)
-                p.lineTo(-1.4f * s, -4.5f * s)
+                p.moveTo(0f, -11f)
+                p.lineTo(1.4f, -4.5f)
+                p.lineTo(10f, 0.8f)
+                p.lineTo(10f, 2.7f)
+                p.lineTo(1.5f, 0.7f)
+                p.lineTo(1.2f, 7.2f)
+                p.lineTo(4.2f, 9.3f)
+                p.lineTo(4.2f, 10.8f)
+                p.lineTo(0f, 9.6f)
+                p.lineTo(-4.2f, 10.8f)
+                p.lineTo(-4.2f, 9.3f)
+                p.lineTo(-1.2f, 7.2f)
+                p.lineTo(-1.5f, 0.7f)
+                p.lineTo(-10f, 2.7f)
+                p.lineTo(-10f, 0.8f)
+                p.lineTo(-1.4f, -4.5f)
                 p.close()
             }
         }
@@ -474,13 +617,11 @@ private class RadarCanvasOverlay(private val holder: RadarOverlayHolder) : Overl
         var closestHex: String? = null
         var bestDist = hitRadius
 
-        // Iterate reversed so higher-rarity planes rendered on top get priority
-        for (i in screenHitPoints.indices.reversed()) {
-            val (hex, x, y) = screenHitPoints[i]
-            val d = hypot((e.x - x).toDouble(), (e.y - y).toDouble()).toFloat()
+        for (i in hitHexes.size - 1 downTo 0) {
+            val d = hypot((e.x - hitXs[i]).toDouble(), (e.y - hitYs[i]).toDouble()).toFloat()
             if (d < bestDist) {
                 bestDist = d
-                closestHex = hex
+                closestHex = hitHexes[i]
             }
         }
         holder.onSelectAircraft(closestHex)

@@ -153,15 +153,26 @@ class AlertNotifier(
                 RarityTier.COMMON -> "普通"
             }
             val dir = CoordTransform.compassDirectionCn(tracked.bearingFromFocusDeg)
-            val etaPart = tracked.etaMinutesToFocus?.let { "预计 ${it} 分钟落地${airport.nameCn}" }
-                ?: "距${airport.nameCn} ${tracked.distanceToFocusKm.toInt()}km"
+            val etaPart = when {
+                tracked.isAtFocusAirport -> "${airport.nameCn} · ${tracked.status.label}"
+                tracked.etaMinutesToFocus != null -> "预计 ${tracked.etaMinutesToFocus} 分钟落地${airport.nameCn}"
+                else -> "${tracked.status.label} · 距${airport.nameCn} ${tracked.distanceToFocusKm.toInt()}km"
+            }
             val title = "[$tierBadge] ${tracked.displayTitle}"
-            val shortBody = "$etaPart · $dir · ${tracked.altitudeMeters}m"
+            val shortBody = if (tracked.onGround) {
+                "$etaPart · 地速 ${tracked.groundSpeedKmh}km/h · ${tracked.routeText}"
+            } else {
+                "$etaPart · $dir · ${tracked.altitudeMeters}m"
+            }
             val expandedBody = buildString {
                 append(etaPart)
                 append("\n")
-                append("当前位置：${airport.nameCn}${dir} ${tracked.distanceToFocusKm.toInt()}km")
-                append(" · 高度 ${tracked.altitudeMeters}m · 地速 ${tracked.groundSpeedKmh}km/h")
+                if (tracked.onGround) {
+                    append("状态：${tracked.status.label} · 地面速度 ${tracked.groundSpeedKmh}km/h")
+                } else {
+                    append("当前位置：${airport.nameCn}${dir} ${tracked.distanceToFocusKm.toInt()}km")
+                    append(" · 高度 ${tracked.altitudeMeters}m · 地速 ${tracked.groundSpeedKmh}km/h")
+                }
                 if (tracked.registration.isNotBlank() || tracked.callsign.isNotBlank()) {
                     append("\n")
                     append("注册号 ${tracked.registration.ifBlank { "-" }} · 航班 ${tracked.callsign} · ${tracked.routeText}")
@@ -277,9 +288,9 @@ class AlertNotifier(
             rarity = RarityAssessment(
                 tier = tier,
                 tagTitle = when (tier) {
-                    RarityTier.LEGENDARY -> "全球首架 C919（测试）"
-                    RarityTier.EPIC -> "东航 进博号 彩绘（测试）"
-                    else -> "波音 787-9 梦想客机（测试）"
+                    RarityTier.LEGENDARY -> "中国商飞 C919（测试）"
+                    RarityTier.EPIC -> "东航 进博号 · B777-300ER（测试）"
+                    else -> "波音 787-9（测试）"
                 },
                 reason = "音效与锁屏提醒测试"
             ),
@@ -345,7 +356,7 @@ class AlertNotifier(
             airportIata = airport.iata,
             airportNameCn = airport.nameCn,
             aircraftTypeCode = "A388",
-            aircraftTitle = "空客 A380 双层巨无霸（预告测试）",
+            aircraftTitle = "空客 A380-800（预告测试）",
             registration = "A6-EUX",
             rarityTier = RarityTier.LEGENDARY,
             plannedDateLabel = "2天后",

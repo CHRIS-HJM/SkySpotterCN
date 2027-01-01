@@ -32,20 +32,20 @@ import com.skyspotter.cn.model.RarityTier
 import com.skyspotter.cn.ui.theme.LocalApplePalette
 
 enum class AircraftVisualFamily(val badge: String, val familyNameCn: String) {
-    A380("A380", "双层四发巨无霸"),
-    B747("B747", "波音 747 空中皇后"),
-    B777("B777", "波音 777 宽体双发"),
-    B787("B787", "波音 787 梦想客机"),
-    A350("A350", "空客 A350 墨镜侠"),
-    A340("A340", "空客 A340 四发长机身"),
-    A330("A330", "空客 A330 宽体"),
+    A380("A380", "空客 A380"),
+    B747("B747", "波音 747"),
+    B777("B777", "波音 777"),
+    B787("B787", "波音 787"),
+    A350("A350", "空客 A350"),
+    A340("A340", "空客 A340"),
+    A330("A330", "空客 A330"),
     C919("C919", "中国商飞 C919"),
-    C909_TTAIL("C909", "尾吊 T 尾支线客机"),
-    MD11_TRIJET("MD-11", "经典三发宽体"),
-    BELUGA("BELUGA", "大白鲸特种运输机"),
-    HEAVY_CARGO("AN-124", "上单翼重型运输机"),
+    C909_TTAIL("C909", "中国商飞 C909"),
+    MD11_TRIJET("MD-11", "麦道 MD-11"),
+    BELUGA("A330-743L", "空客 A330-743L"),
+    HEAVY_CARGO("AN-124", "安-124 / 伊尔-76"),
     BIZJET("BIZJET", "公务机"),
-    NARROW("JET", "常规民航客机");
+    NARROW("JET", "常规客机");
 
     companion object {
         fun fromTypeCode(typeCode: String): AircraftVisualFamily {
@@ -171,7 +171,10 @@ fun AircraftTypeVisual(
             }
         }
 
-        // Clean minimalist model badge
+        // Clean minimalist model badge (model name only, no nicknames)
+        val modelLabel = remember(typeCode, family) {
+            com.skyspotter.cn.model.RarityDatabase.modelNameFor(typeCode).ifBlank { family.familyNameCn }
+        }
         if (!compact) {
             Row(
                 modifier = Modifier
@@ -182,20 +185,14 @@ fun AircraftTypeVisual(
                         if (loaded != null) Color.Black.copy(alpha = 0.62f)
                         else palette.surface.copy(alpha = 0.82f)
                     )
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = badgeText,
+                    text = modelLabel,
                     color = if (loaded != null) Color.White else palette.textPrimary,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.width(5.dp))
-                Text(
-                    text = family.familyNameCn,
-                    color = if (loaded != null) Color.White.copy(alpha = 0.82f) else palette.textSecondary,
-                    fontSize = 10.sp
                 )
             }
         } else {

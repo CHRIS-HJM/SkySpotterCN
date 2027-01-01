@@ -46,8 +46,8 @@ class SettingsStore(context: Context) {
                 ThemeMode.valueOf(prefs.getString("theme_mode", ThemeMode.DARK.name)!!)
             }.getOrDefault(ThemeMode.DARK),
             mapSource = runCatching {
-                MapSourceType.valueOf(prefs.getString("map_source", MapSourceType.MINIMAL.name)!!)
-            }.getOrDefault(MapSourceType.MINIMAL),
+                MapSourceType.valueOf(prefs.getString("map_source", MapSourceType.AMAP_STD.name)!!)
+            }.getOrDefault(MapSourceType.AMAP_STD),
             customTileUrl = prefs.getString("custom_tile_url", "") ?: "",
             customTileUsesGcj02 = prefs.getBoolean("custom_tile_gcj02", false),
             focusMode = runCatching {

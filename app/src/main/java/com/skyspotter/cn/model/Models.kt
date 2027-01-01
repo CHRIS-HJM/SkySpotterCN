@@ -28,14 +28,26 @@ enum class AircraftSilhouette {
     BIZJET
 }
 
+enum class FlightStatus(val label: String, val shortLabel: String) {
+    PARKED("本场停场", "停场"),
+    TAXIING("地面滑行", "滑行"),
+    TAKEOFF_ROLL("起飞滑跑", "滑跑"),
+    APPROACHING("进近降落", "进近"),
+    CLIMBING("起飞爬升", "爬升"),
+    CRUISING("空中过境", "巡航");
+
+    val isOnGround: Boolean
+        get() = this == PARKED || this == TAXIING || this == TAKEOFF_ROLL
+}
+
 enum class MapSourceType(
     val label: String,
     val subtitle: String,
     val usesGcj02: Boolean
 ) {
-    MINIMAL("极简雷达", "免配置，随浅色/纯黑主题自动切换", false),
-    AMAP_STD("高德地图", "中文路网与机场详图，自动火星坐标纠偏", true),
+    AMAP_STD("高德地图（推荐）", "国内直连极速加载，纯黑模式自动切换深色雷达", true),
     AMAP_SAT("高德卫星", "俯瞰跑道与停机坪，适合拍机对照", true),
+    MINIMAL("Carto 极简雷达", "海外极简矢量风格，随浅色/纯黑主题切换", false),
     OSM("OpenStreetMap", "标准开源矢量地图", false),
     CUSTOM_XYZ("自定义瓦片 (XYZ)", "进阶玩家自定义地图瓦片 URL", false)
 }
@@ -84,11 +96,14 @@ data class Aircraft(
     val verticalRateFpm: Int,
     val originIata: String? = null,
     val destIata: String? = null,
+    val onGround: Boolean = false,
+    val status: FlightStatus = FlightStatus.CRUISING,
     val rarity: RarityAssessment,
     val silhouette: AircraftSilhouette,
     val distanceToFocusKm: Double = 0.0,
     val bearingFromFocusDeg: Double = 0.0,
     val isApproachingFocus: Boolean = false,
+    val isAtFocusAirport: Boolean = false,
     val etaMinutesToFocus: Int? = null,
     val progressPercent: Int? = null,
     val isSimulated: Boolean = false,
@@ -98,7 +113,7 @@ data class Aircraft(
     val groundSpeedKmh: Int get() = (groundSpeedKnots * 1.852).toInt()
     val displayTitle: String
         get() = rarity.tagTitle ?: buildString {
-            if (typeCode.isNotBlank()) append(typeCode)
+            if (typeCode.isNotBlank()) append(RarityDatabase.modelNameFor(typeCode))
             if (registration.isNotBlank()) {
                 if (isNotEmpty()) append(" · ")
                 append(registration)
@@ -110,8 +125,8 @@ data class Aircraft(
         get() = when {
             !originIata.isNullOrBlank() && !destIata.isNullOrBlank() -> "$originIata → $destIata"
             !destIata.isNullOrBlank() -> "飞往 $destIata"
-            isApproachingFocus -> "进近中"
-            else -> "航路飞行"
+            !originIata.isNullOrBlank() -> "自 $originIata 出发"
+            else -> status.label
         }
 }
 
@@ -138,7 +153,7 @@ data class RareForecastItem(
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
-    val mapSource: MapSourceType = MapSourceType.MINIMAL,
+    val mapSource: MapSourceType = MapSourceType.AMAP_STD,
     val customTileUrl: String = "",
     val customTileUsesGcj02: Boolean = false,
     val focusMode: RadarFocusMode = RadarFocusMode.AIRPORT,

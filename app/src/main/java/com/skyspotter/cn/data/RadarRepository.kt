@@ -5,6 +5,7 @@ import com.skyspotter.cn.model.*
 import com.skyspotter.cn.notification.AlertNotifier
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import java.util.concurrent.atomic.AtomicLong
 
 data class RadarUiState(
     val aircraft: List<Aircraft> = emptyList(),
@@ -26,6 +27,7 @@ data class RadarUiState(
             ?: aircraft.firstOrNull { it.rarity.isWatchedMatch }
             ?: aircraft.filter { it.isApproachingFocus && it.rarity.tier.rank >= RarityTier.RARE.rank }
                 .minByOrNull { it.etaMinutesToFocus ?: 9999 }
+            ?: aircraft.firstOrNull { it.isAtFocusAirport && it.rarity.tier.rank >= RarityTier.RARE.rank }
             ?: aircraft.firstOrNull { it.rarity.tier.rank >= RarityTier.EPIC.rank }
 }
 
@@ -43,13 +45,16 @@ class RadarRepository(
     // Deduplicate alerts: hex -> last alerted timestamp
     private val alertedTimestamps = HashMap<String, Long>()
     private var pollingJob: Job? = null
+    private var activeRefreshJob: Job? = null
+    private val requestGeneration = AtomicLong(0L)
+    private var lastFocusKey: String = ""
 
     fun ensurePollingStarted() {
         if (pollingJob?.isActive == true) return
         pollingJob = scope.launch {
             while (isActive) {
-                refreshNow()
-                val intervalMs = if (settingsStore.settings.value.demoSimulationMode) 3000L else 12000L
+                triggerRefresh(resetIfFocusChanged = false)
+                val intervalMs = if (settingsStore.settings.value.demoSimulationMode) 2500L else 6000L
                 delay(intervalMs)
             }
         }
@@ -87,10 +92,47 @@ class RadarRepository(
             if (clean in next) next.remove(clean) else next.add(clean)
             s.copy(watchedIdentifiers = next)
         }
-        scope.launch { refreshNow() }
+        triggerRefresh(resetIfFocusChanged = false)
+    }
+
+    /**
+     * Immediately cancels any in-flight request for a previous airport/focus and launches a fresh fetch.
+     * Guarantees an older airport's slower network response can NEVER overwrite a newly selected airport.
+     */
+    fun triggerRefresh(resetIfFocusChanged: Boolean = true) {
+        val settings = settingsStore.settings.value
+        val focusKey = "${settings.focusMode.name}:${settings.selectedAirportIata}:${settings.demoSimulationMode}"
+        val focusChanged = focusKey != lastFocusKey
+        if (focusChanged) {
+            lastFocusKey = focusKey
+            if (resetIfFocusChanged) {
+                _state.update {
+                    it.copy(
+                        aircraft = emptyList(),
+                        trails = emptyMap(),
+                        selectedHex = null,
+                        isRefreshing = true,
+                        dataSourceLabel = "加载中...",
+                        errorMessage = null
+                    )
+                }
+            }
+        }
+
+        // Cancel superseded in-flight fetch immediately so airport switching feels instant
+        activeRefreshJob?.cancel()
+        val gen = requestGeneration.incrementAndGet()
+        activeRefreshJob = scope.launch {
+            executeRefresh(gen)
+        }
     }
 
     suspend fun refreshNow() {
+        triggerRefresh(resetIfFocusChanged = true)
+        activeRefreshJob?.join()
+    }
+
+    private suspend fun executeRefresh(generation: Long) {
         val settings = settingsStore.settings.value
         val airport = AirportCatalog.byIata(settings.selectedAirportIata)
         val centerLat = if (settings.focusMode == RadarFocusMode.NEARBY && _state.value.userLat != null) {
@@ -115,16 +157,23 @@ class RadarRepository(
             customEndpoint = settings.customAdsbEndpoint
         )
 
+        // Discard stale response if user switched airport or triggered a newer refresh while in-flight
+        if (generation != requestGeneration.get()) return
+
         val now = System.currentTimeMillis()
         val updatedTrails = _state.value.trails.toMutableMap()
         val activeHexes = res.aircraft.map { it.hex }.toSet()
         updatedTrails.keys.retainAll(activeHexes)
         for (ac in res.aircraft) {
+            if (ac.onGround) {
+                updatedTrails.remove(ac.hex)
+                continue
+            }
             val list = updatedTrails[ac.hex]?.toMutableList() ?: mutableListOf()
             val last = list.lastOrNull()
-            if (last == null || CoordTransform.distanceKm(last.lat, last.lon, ac.lat, ac.lon) > 0.25) {
+            if (last == null || CoordTransform.distanceKm(last.lat, last.lon, ac.lat, ac.lon) > 0.3) {
                 list.add(TrailPoint(ac.lat, ac.lon))
-                if (list.size > 28) list.removeAt(0)
+                if (list.size > 20) list.removeAt(0)
             }
             updatedTrails[ac.hex] = list
         }
@@ -140,12 +189,10 @@ class RadarRepository(
             )
         }
 
-        // Trigger deduplicated rarity alerts
         if (settings.alertsEnabled) {
             checkAndTriggerAlerts(res.aircraft, settings, airport, now)
         }
 
-        // Refresh lock screen card if background service is active
         if (settings.backgroundLockScreenCard) {
             notifier.updateLockScreenCard(_state.value, settings, airport)
         }
@@ -157,14 +204,13 @@ class RadarRepository(
         airport: Airport,
         now: Long
     ) {
-        // Cooldown: do not re-alert the same aircraft within 45 minutes
         val cooldownMs = 45 * 60 * 1000L
         for (ac in aircraft) {
             if (ac.rarity.tier.rank < settings.minAlertTier.rank && !ac.rarity.isWatchedMatch) continue
             val lastAlert = alertedTimestamps[ac.hex] ?: 0L
             if (now - lastAlert < cooldownMs) continue
 
-            val nearOverhead = ac.distanceToFocusKm <= settings.nearbyAlertRadiusKm
+            val nearOverhead = !ac.onGround && ac.distanceToFocusKm <= settings.nearbyAlertRadiusKm
             val arrivingSoon = ac.isApproachingFocus &&
                 (ac.etaMinutesToFocus ?: 999) <= settings.arrivalAlertEtaMinutes
 

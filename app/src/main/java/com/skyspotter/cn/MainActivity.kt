@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onRequestLocation = { requestLocationAndFetch() },
                     onRefreshNow = {
-                        lifecycleScope.launch { repo.refreshNow() }
+                        repo.triggerRefresh(resetIfFocusChanged = true)
                     },
                     onRefreshForecasts = {
                         lifecycleScope.launch { forecastRepo.refreshForecasts(triggerNotifications = true) }

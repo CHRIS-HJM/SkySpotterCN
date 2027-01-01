@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.EventNote
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -87,14 +88,24 @@ fun MainRadarScreen(
         }
     }
 
-    // Rare arrivals sorted by ETA (answers: 有什么稀有降落、多久到、飞到哪里了)
+    // Rare aircraft at focus airport (parked/taxiing/takeoff) + rare approaching/nearby
     val rareArrivals = remember(uiState.aircraft) {
         uiState.aircraft
-            .filter { it.rarity.tier.rank >= RarityTier.RARE.rank && (it.isApproachingFocus || it.distanceToFocusKm < 160.0) }
+            .filter {
+                it.rarity.tier.rank >= RarityTier.RARE.rank &&
+                    (it.isAtFocusAirport || it.isApproachingFocus || it.distanceToFocusKm < 160.0)
+            }
             .sortedWith(
-                compareBy<Aircraft> { if (it.isApproachingFocus) 0 else 1 }
+                compareBy<Aircraft> {
+                    when {
+                        it.isAtFocusAirport -> 0
+                        it.isApproachingFocus -> 1
+                        else -> 2
+                    }
+                }
                     .thenBy { it.etaMinutesToFocus ?: 9999 }
                     .thenByDescending { it.rarity.tier.rank }
+                    .thenBy { it.distanceToFocusKm }
             )
     }
 
@@ -224,7 +235,7 @@ fun MainRadarScreen(
                         isActive = upcomingMatchCount > 0
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.EventNote,
+                            imageVector = Icons.AutoMirrored.Rounded.EventNote,
                             contentDescription = "稀有预告与关注",
                             tint = if (upcomingMatchCount > 0) palette.legendary else palette.textPrimary,
                             modifier = Modifier.size(19.dp)
@@ -605,12 +616,14 @@ private fun SelectedAircraftCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RarityBadge(aircraft.rarity.tier)
+            Spacer(Modifier.width(6.dp))
+            StatusPill(status = aircraft.status)
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(
                     text = aircraft.displayTitle,
                     color = palette.textPrimary,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -642,7 +655,7 @@ private fun SelectedAircraftCard(
             showOnlinePhoto = showOnlinePhoto,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(92.dp),
+                .height(96.dp),
             cornerRadius = 13.dp,
             compact = false
         )
@@ -659,18 +672,22 @@ private fun SelectedAircraftCard(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             MetricBlock(
-                label = "预计到达",
-                value = aircraft.etaMinutesToFocus?.let { "${it} 分钟" } ?: "过境中",
-                valueColor = if (aircraft.etaMinutesToFocus != null) tierColor else palette.textPrimary
+                label = if (aircraft.onGround) "当前状态" else "预计到达",
+                value = when {
+                    aircraft.onGround -> aircraft.status.label
+                    aircraft.etaMinutesToFocus != null -> "${aircraft.etaMinutesToFocus} 分钟"
+                    else -> aircraft.status.label
+                },
+                valueColor = if (aircraft.onGround || aircraft.etaMinutesToFocus != null) tierColor else palette.textPrimary
             )
             MetricBlock(
                 label = "当前位置",
-                value = "${dirCn} ${aircraft.distanceToFocusKm.toInt()}km",
+                value = if (aircraft.isAtFocusAirport) "${focusAirport.iata} 本场" else "${dirCn} ${aircraft.distanceToFocusKm.toInt()}km",
                 valueColor = palette.textPrimary
             )
             MetricBlock(
-                label = "高度 / 地速",
-                value = "${aircraft.altitudeMeters}m · ${aircraft.groundSpeedKmh}",
+                label = if (aircraft.onGround) "地面速度" else "高度 / 地速",
+                value = if (aircraft.onGround) "${aircraft.groundSpeedKmh} km/h" else "${aircraft.altitudeMeters}m · ${aircraft.groundSpeedKmh}",
                 valueColor = palette.textPrimary
             )
         }
@@ -739,6 +756,32 @@ private fun SelectedAircraftCard(
 }
 
 @Composable
+private fun StatusPill(status: FlightStatus) {
+    val palette = LocalApplePalette.current
+    val color = when (status) {
+        FlightStatus.PARKED -> palette.textSecondary
+        FlightStatus.TAXIING, FlightStatus.TAKEOFF_ROLL -> palette.legendary
+        FlightStatus.APPROACHING -> palette.accent
+        FlightStatus.CLIMBING -> palette.switchOn
+        FlightStatus.CRUISING -> palette.textSecondary
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = if (palette.isDark) 0.2f else 0.12f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+        Text(
+            text = status.shortLabel,
+            color = color,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 private fun MetricBlock(label: String, value: String, valueColor: Color) {
     val palette = LocalApplePalette.current
     Column {
@@ -760,6 +803,8 @@ private fun AirportArrivalsDrawer(
     onSelectArrival: (Aircraft) -> Unit
 ) {
     val palette = LocalApplePalette.current
+    val onGroundCount = remember(arrivals) { arrivals.count { it.isAtFocusAirport } }
+    val inboundCount = remember(arrivals) { arrivals.count { it.isApproachingFocus } }
     val nextRare = arrivals.firstOrNull()
 
     Column(
@@ -791,7 +836,7 @@ private fun AirportArrivalsDrawer(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "${airport.nameCn} · 稀有进港雷达",
+                        text = "${airport.nameCn} · 稀有机型雷达",
                         color = palette.textPrimary,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
@@ -799,11 +844,22 @@ private fun AirportArrivalsDrawer(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = if (nextRare != null) {
-                            val etaText = nextRare.etaMinutesToFocus?.let { "${it}分钟后到" }
-                                ?: "距机场${nextRare.distanceToFocusKm.toInt()}km"
-                            "共 ${arrivals.size} 架稀有目标 · 最近：${nextRare.displayTitle}（$etaText）"
+                            val summaryHead = buildString {
+                                if (onGroundCount > 0) append("本场 $onGroundCount 架")
+                                if (inboundCount > 0) {
+                                    if (isNotEmpty()) append(" · ")
+                                    append("进港 $inboundCount 架")
+                                }
+                                if (isEmpty()) append("周边 ${arrivals.size} 架")
+                            }
+                            val statusInfo = when {
+                                nextRare.isAtFocusAirport -> nextRare.status.shortLabel
+                                nextRare.etaMinutesToFocus != null -> "${nextRare.etaMinutesToFocus}分钟后到"
+                                else -> nextRare.status.shortLabel
+                            }
+                            "$summaryHead · ${nextRare.displayTitle}（$statusInfo）"
                         } else {
-                            "当前周边暂无稀有进港目标"
+                            "当前本场及周边暂无稀有机型"
                         },
                         color = palette.textSecondary,
                         fontSize = 12.sp,
@@ -891,12 +947,18 @@ private fun AirportArrivalsDrawer(
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f, fill = false)
                                             )
-                                            Spacer(Modifier.width(6.dp))
+                                            Spacer(Modifier.width(5.dp))
                                             RarityBadge(ac.rarity.tier, compact = true)
+                                            Spacer(Modifier.width(4.dp))
+                                            StatusPill(status = ac.status)
                                         }
                                         Spacer(Modifier.height(2.dp))
                                         Text(
-                                            text = "${ac.registration.ifBlank { ac.callsign }} · ${ac.routeText} · ${dir}${ac.distanceToFocusKm.toInt()}km · ${ac.altitudeMeters}m",
+                                            text = if (ac.isAtFocusAirport) {
+                                                "${ac.registration.ifBlank { ac.callsign }} · ${ac.routeText} · ${airport.iata}本场 · ${ac.groundSpeedKmh}km/h"
+                                            } else {
+                                                "${ac.registration.ifBlank { ac.callsign }} · ${ac.routeText} · ${dir}${ac.distanceToFocusKm.toInt()}km · ${ac.altitudeMeters}m"
+                                            },
                                             color = palette.textSecondary,
                                             fontSize = 12.sp,
                                             maxLines = 1,
@@ -906,11 +968,19 @@ private fun AirportArrivalsDrawer(
                                     Spacer(Modifier.width(8.dp))
                                     Column(horizontalAlignment = Alignment.End) {
                                         Text(
-                                            text = ac.etaMinutesToFocus?.let { "${it} 分钟" } ?: "${ac.distanceToFocusKm.toInt()}km",
+                                            text = when {
+                                                ac.isAtFocusAirport -> ac.status.shortLabel
+                                                ac.etaMinutesToFocus != null -> "${ac.etaMinutesToFocus} 分钟"
+                                                else -> "${ac.distanceToFocusKm.toInt()}km"
+                                            },
                                             style = tabularNumberStyle(14, FontWeight.SemiBold, color)
                                         )
                                         Text(
-                                            text = if (ac.isApproachingFocus) "预计落地" else "附近空域",
+                                            text = when {
+                                                ac.isAtFocusAirport -> "本场在场"
+                                                ac.isApproachingFocus -> "预计落地"
+                                                else -> ac.status.shortLabel
+                                            },
                                             color = palette.textTertiary,
                                             fontSize = 10.sp
                                         )

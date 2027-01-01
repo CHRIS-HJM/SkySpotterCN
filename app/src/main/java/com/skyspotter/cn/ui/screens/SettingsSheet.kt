@@ -647,7 +647,7 @@ fun SettingsSheet(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "天际雷达 · v1.1.0",
+                text = "天际雷达 · v1.1.1",
                 color = palette.textTertiary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
