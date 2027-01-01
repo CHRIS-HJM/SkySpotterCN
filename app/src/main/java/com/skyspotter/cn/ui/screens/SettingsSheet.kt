@@ -189,8 +189,8 @@ fun SettingsSheet(
         AppleSectionHeader("雷达显示开关")
         AppleSectionCard {
             AppleToggleRow(
-                title = "隐藏普通机型",
-                subtitle = "只显示稀有（蓝）、史诗（紫）、传奇（金）与瞩目（红）飞机",
+                title = "隐藏常见机型",
+                subtitle = "只显示少见（蓝）、稀有（紫）、超级稀有（金）与世界瞩目（红）飞机",
                 checked = settings.hideCommonAircraft,
                 onCheckedChange = { v -> onUpdate { it.copy(hideCommonAircraft = v) } }
             )
@@ -265,7 +265,7 @@ fun SettingsSheet(
                 AppleSegmentedControl(
                     options = listOf(RarityTier.RARE, RarityTier.EPIC, RarityTier.LEGENDARY, RarityTier.MYTHIC),
                     selected = if (settings.minAlertTier == RarityTier.COMMON) RarityTier.RARE else settings.minAlertTier,
-                    labelOf = { if (it == RarityTier.MYTHIC) "仅红" else "${it.label}+" },
+                    labelOf = { if (it == RarityTier.MYTHIC) "仅红" else "${it.shortLabel}+" },
                     onSelect = { tier -> onUpdate { it.copy(minAlertTier = tier) } }
                 )
             }
@@ -305,10 +305,10 @@ fun SettingsSheet(
         AppleSectionHeader("自定义提醒音效（点击试听 · 支持本地音频）")
         AppleSectionCard {
             val tiers = listOf(
-                Triple(RarityTier.MYTHIC, "瞩目（红）提醒音效", settings.mythicSoundUri),
-                Triple(RarityTier.LEGENDARY, "传奇（金）提醒音效", settings.legendarySoundUri),
-                Triple(RarityTier.EPIC, "史诗（紫）提醒音效", settings.epicSoundUri),
-                Triple(RarityTier.RARE, "稀有（蓝）提醒音效", settings.rareSoundUri)
+                Triple(RarityTier.MYTHIC, "世界瞩目（红）提醒音效", settings.mythicSoundUri),
+                Triple(RarityTier.LEGENDARY, "超级稀有（金）提醒音效", settings.legendarySoundUri),
+                Triple(RarityTier.EPIC, "稀有（紫）提醒音效", settings.epicSoundUri),
+                Triple(RarityTier.RARE, "少见（蓝）提醒音效", settings.rareSoundUri)
             )
             tiers.forEachIndexed { idx, (tier, title, currentSpec) ->
                 val isExpanded = expandedSoundTier == tier

@@ -13,11 +13,11 @@ enum class RarityTier(
     val lightArgb: Int,
     val darkArgb: Int
 ) {
-    COMMON(0, "普通", "普通", 0xFFAEAEB2.toInt(), 0xFF636366.toInt()),
-    RARE(1, "稀有", "稀有", 0xFF007AFF.toInt(), 0xFF0A84FF.toInt()),
-    EPIC(2, "史诗", "史诗", 0xFFAF52DE.toInt(), 0xFFBF5AF2.toInt()),
-    LEGENDARY(3, "传奇", "传奇", 0xFFC98A00.toInt(), 0xFFFFD60A.toInt()),
-    MYTHIC(4, "瞩目", "瞩目", 0xFFD70015.toInt(), 0xFFFF3B30.toInt());
+    COMMON(0, "常见", "常见", 0xFFAEAEB2.toInt(), 0xFF636366.toInt()),
+    RARE(1, "少见", "少见", 0xFF007AFF.toInt(), 0xFF0A84FF.toInt()),
+    EPIC(2, "稀有", "稀有", 0xFFAF52DE.toInt(), 0xFFBF5AF2.toInt()),
+    LEGENDARY(3, "超级稀有", "超稀", 0xFFC98A00.toInt(), 0xFFFFD60A.toInt()),
+    MYTHIC(4, "世界瞩目", "瞩目", 0xFFD70015.toInt(), 0xFFFF3B30.toInt());
 
     fun colorInt(isDark: Boolean): Int = if (isDark) darkArgb else lightArgb
 }

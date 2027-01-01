@@ -148,11 +148,11 @@ class AlertNotifier(
 
         if (tracked != null) {
             val tierBadge = when (tracked.rarity.tier) {
-                RarityTier.MYTHIC -> "红 · 瞩目"
-                RarityTier.LEGENDARY -> "金 · 传奇"
-                RarityTier.EPIC -> "紫 · 史诗"
-                RarityTier.RARE -> "蓝 · 稀有"
-                RarityTier.COMMON -> "普通"
+                RarityTier.MYTHIC -> "红 · 世界瞩目"
+                RarityTier.LEGENDARY -> "金 · 超级稀有"
+                RarityTier.EPIC -> "紫 · 稀有"
+                RarityTier.RARE -> "蓝 · 少见"
+                RarityTier.COMMON -> "常见"
             }
             val dir = CoordTransform.compassDirectionCn(tracked.bearingFromFocusDeg)
             val etaPart = when {
@@ -306,7 +306,7 @@ class AlertNotifier(
             rarity = RarityAssessment(
                 tier = tier,
                 tagTitle = when (tier) {
-                    RarityTier.MYTHIC -> "安-124（瞩目测试）"
+                    RarityTier.MYTHIC -> "安-124（世界瞩目测试）"
                     RarityTier.LEGENDARY -> "国航 波音 747-8（测试）"
                     RarityTier.EPIC -> "东航 进博号 · B777-300ER（测试）"
                     else -> "波音 787-9（测试）"

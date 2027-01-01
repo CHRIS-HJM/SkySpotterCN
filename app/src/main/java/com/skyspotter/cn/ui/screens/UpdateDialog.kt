@@ -128,13 +128,20 @@ fun UpdateDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 72.dp, max = 210.dp)
+                    .heightIn(min = 76.dp, max = 220.dp)
                     .clip(RoundedCornerShape(14.dp))
                     .background(palette.groupedBackground)
                     .border(0.5.dp, palette.hairline, RoundedCornerShape(14.dp))
                     .verticalScroll(rememberScrollState())
                     .padding(13.dp)
             ) {
+                Text(
+                    text = "本次更新说明",
+                    color = palette.textSecondary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = release.releaseNotes,
                     color = palette.textPrimary,

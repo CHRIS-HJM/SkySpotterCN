@@ -277,7 +277,7 @@ object RarityDatabase {
             return RarityAssessment(
                 tier = special.tier,
                 tagTitle = special.title,
-                reason = if (special.tier == RarityTier.LEGENDARY) "传奇涂装/机型" else "特殊涂装"
+                reason = if (special.tier == RarityTier.LEGENDARY) "超级稀有涂装/机型" else "特别涂装"
             )
         }
 
@@ -294,7 +294,7 @@ object RarityDatabase {
             return RarityAssessment(
                 tier = RarityTier.LEGENDARY,
                 tagTitle = desc,
-                reason = "极稀有机型"
+                reason = "超级稀有机型"
             )
         }
 
@@ -312,15 +312,14 @@ object RarityDatabase {
             return RarityAssessment(
                 tier = RarityTier.RARE,
                 tagTitle = desc,
-                reason = if (role == AircraftRole.CARGO) "货机" else "宽体/公务机"
+                reason = if (role == AircraftRole.CARGO) "少见货机" else "少见宽体/公务机"
             )
         }
 
-        // Freighters of narrowbody types (e.g. 738BCF / 734F) still deserve at least COMMON or RARE? Keep common unless widebody/classic
         return RarityAssessment(
             tier = RarityTier.COMMON,
             tagTitle = null,
-            reason = if (role == AircraftRole.CARGO) "常规货机" else "常规机型"
+            reason = if (role == AircraftRole.CARGO) "常见货机" else "常见机型"
         )
     }
 }
