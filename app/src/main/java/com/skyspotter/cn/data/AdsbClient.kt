@@ -61,7 +61,7 @@ class AdsbClient {
             }
         }
 
-        // 2. Primary fast China-wide source (includes ground airport aircraft + full origin/dest routes in ~350ms!)
+        // 2. Primary fast China-wide source (includes ground airport aircraft, airline ICAO, & full routes)
         val fr24Res = fetchFromFr24(centerLat, centerLon, focusAirport, watchedIdentifiers)
         if (fr24Res != null) {
             return@withContext fr24Res
@@ -99,7 +99,6 @@ class AdsbClient {
         watchedIdentifiers: Set<String>
     ): FetchResult? {
         return try {
-            // ~200km bounding box around selected airport / user location
             val latDelta = 1.9
             val lonDelta = (1.9 / max(0.35, cos(Math.toRadians(centerLat)))).coerceAtMost(3.2)
             val north = (centerLat + latDelta).coerceAtMost(85.0)
@@ -142,7 +141,7 @@ class AdsbClient {
     }
 
     private fun parseFr24Array(
-        fallbackId: String,
+        fr24Key: String,
         arr: JSONArray,
         centerLat: Double,
         centerLon: Double,
@@ -153,7 +152,7 @@ class AdsbClient {
         val lon = arr.optDouble(2, Double.NaN)
         if (lat.isNaN() || lon.isNaN()) return null
 
-        val hex = arr.optString(0, "").ifBlank { fallbackId }.lowercase()
+        val hex = arr.optString(0, "").ifBlank { fr24Key }.lowercase()
         val track = arr.optDouble(3, 0.0).let { if (it.isNaN()) 0.0 else it }
         val altFeet = arr.optInt(4, 0).coerceAtLeast(0)
         val gs = arr.optDouble(5, 0.0).let { if (it.isNaN()) 0.0 else it }
@@ -161,14 +160,14 @@ class AdsbClient {
         val reg = arr.optString(9, "").trim().uppercase()
         val origin = arr.optString(11, "").trim().uppercase().takeIf { it.isNotEmpty() }
         val dest = arr.optString(12, "").trim().uppercase().takeIf { it.isNotEmpty() }
-        val flightNum = arr.optString(13, "").trim().uppercase()
+        val flightNum = arr.optString(13, "").trim().uppercase().takeIf { it.isNotEmpty() }
         val onGround = arr.optInt(14, 0) == 1 || (altFeet == 0 && gs < 140.0)
         val vRate = arr.optInt(15, 0)
-        val callsign = arr.optString(16, "").trim().uppercase().ifBlank { flightNum }
+        val callsign = arr.optString(16, "").trim().uppercase().ifBlank { flightNum.orEmpty() }
+        val airlineIcao = if (arr.length() > 18) arr.optString(18, "").trim().uppercase().takeIf { it.isNotEmpty() } else null
 
-        // Exclude ground vehicles/towers with type codes like GRND / TWR
+        // Exclude airport ground vehicles / towers
         if (typeCode == "GRND" || typeCode == "TWR" || typeCode == "SERV") return null
-        if (!RarityDatabase.isCivilCompliant(0, callsign, typeCode)) return null
 
         return buildAircraftModel(
             hex = hex,
@@ -176,6 +175,10 @@ class AdsbClient {
             reg = reg,
             typeCode = typeCode,
             desc = RarityDatabase.modelNameFor(typeCode),
+            airlineIcaoHint = airlineIcao,
+            flightNumber = flightNum,
+            fr24Id = fr24Key,
+            dbFlags = 0,
             lat = lat,
             lon = lon,
             altFeet = altFeet,
@@ -203,7 +206,7 @@ class AdsbClient {
         return try {
             val req = Request.Builder()
                 .url(url)
-                .header("User-Agent", "SkySpotterCN/1.1 (Android)")
+                .header("User-Agent", "SkySpotterCN/1.3 (Android)")
                 .build()
             http.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return null
@@ -242,7 +245,7 @@ class AdsbClient {
         val typeCode = obj.optString("t", "").trim().uppercase()
         val desc = obj.optString("desc", "").trim()
         val dbFlags = obj.optInt("dbFlags", 0)
-        if (!RarityDatabase.isCivilCompliant(dbFlags, callsign, typeCode)) return null
+        if (typeCode == "GRND" || typeCode == "TWR" || typeCode == "SERV") return null
 
         val altRaw = obj.opt("alt_baro")
         val isGroundStr = altRaw is String && altRaw.equals("ground", ignoreCase = true)
@@ -265,6 +268,10 @@ class AdsbClient {
             reg = reg,
             typeCode = typeCode,
             desc = desc.ifBlank { RarityDatabase.modelNameFor(typeCode) },
+            airlineIcaoHint = null,
+            flightNumber = null,
+            fr24Id = null,
+            dbFlags = dbFlags,
             lat = lat,
             lon = lon,
             altFeet = altFeet,
@@ -287,6 +294,10 @@ class AdsbClient {
         reg: String,
         typeCode: String,
         desc: String,
+        airlineIcaoHint: String?,
+        flightNumber: String?,
+        fr24Id: String?,
+        dbFlags: Int,
         lat: Double,
         lon: Double,
         altFeet: Int,
@@ -327,10 +338,15 @@ class AdsbClient {
             else -> FlightStatus.CRUISING
         }
 
+        val airlineInfo = AirlineDatabase.resolveAirline(airlineIcaoHint, callsign, flightNumber, reg)
+        val airlineName = AirlineDatabase.airlineDisplayName(airlineInfo, airlineIcaoHint, callsign)
+        val isMilOrGov = AirlineDatabase.isMilitaryAircraft(dbFlags, airlineInfo, callsign, typeCode)
+        val role = AirlineDatabase.resolveRole(dbFlags, airlineInfo, callsign, typeCode, reg, desc)
+
         val eta = if (isApproaching) estimateEtaMinutes(distKm, gs) else null
         val progress = if (isApproaching) estimateProgress(distKm) else null
-        val rarity = RarityDatabase.assess(reg, typeCode, callsign, watchedIdentifiers)
-        val silhouette = RarityDatabase.classifySilhouette(typeCode, callsign)
+        val rarity = RarityDatabase.assess(reg, typeCode, callsign, watchedIdentifiers, role, isMilOrGov)
+        val silhouette = RarityDatabase.classifySilhouette(typeCode, role)
 
         return Aircraft(
             hex = hex,
@@ -338,6 +354,11 @@ class AdsbClient {
             registration = reg,
             typeCode = typeCode,
             typeDescription = desc,
+            airlineName = airlineName,
+            airlineIcao = airlineInfo?.icao ?: airlineIcaoHint,
+            flightNumber = flightNumber,
+            role = role,
+            fr24Id = fr24Id,
             lat = lat,
             lon = lon,
             altitudeFeet = altFeet,
@@ -391,6 +412,7 @@ class AdsbClient {
             val callsign: String,
             val reg: String,
             val type: String,
+            val airlineIcao: String,
             val origin: String,
             val dest: String?,
             val startBearing: Double,
@@ -403,19 +425,20 @@ class AdsbClient {
 
         val seeds = listOf(
             // On-ground rare aircraft right at the airport (停场 / 滑行)
-            SimSeed("simgnd1", "CCA932", "B-2485", "B748", destIata, "LHR", 45.0, 0.8, 0.0, 0, false, onGround = true),
-            SimSeed("simgnd2", "CES511", "B-2002", "B77W", destIata, "FRA", 180.0, 1.4, 18.0, 0, false, onGround = true),
-            SimSeed("simgnd3", "CES9192", "B-919A", "C919", destIata, "PEK", 265.0, 1.9, 2.0, 0, false, onGround = true),
-            // Approaching rare aircraft
-            SimSeed("sim004", "CSC8881", "B-301D", "A359", "TFU", destIata, 258.0, 52.0, 295.0, 8900, true),
-            SimSeed("sim005", "UAE302", "A6-EUX", "A388", "DXB", destIata, 235.0, 165.0, 445.0, 25800, true),
-            SimSeed("sim006", "DKH1301", "B-1115", "B789", "HEL", destIata, 355.0, 118.0, 405.0, 19400, true),
-            SimSeed("sim007", "CSN3501", "B-2099", "B77W", "CAN", destIata, 202.0, 82.0, 350.0, 14500, true),
-            SimSeed("sim008", "ADB392F", "UR-82008", "A124", "ALA", destIata, 282.0, 192.0, 390.0, 26500, true),
-            SimSeed("sim009", "N650GA", "N650GA", "GLF6", "HND", destIata, 82.0, 60.0, 310.0, 10400, true),
-            SimSeed("sim010", "FDX5811", "N884FD", "B77F", "ANC", destIata, 48.0, 120.0, 395.0, 18500, true),
-            SimSeed("sim011", "CES5103", "B-8231", "A320", "HGH", destIata, 215.0, 38.0, 260.0, 6800, true),
-            SimSeed("sim012", "CSZ9821", "B-1972", "B738", "SZX", "NKG", 165.0, 52.0, 430.0, 32100, false)
+            SimSeed("simgnd1", "CCA932", "B-2485", "B748", "CCA", destIata, "LHR", 45.0, 0.8, 0.0, 0, false, onGround = true),
+            SimSeed("simgnd2", "CES511", "B-2002", "B77W", "CES", destIata, "FRA", 180.0, 1.4, 18.0, 0, false, onGround = true),
+            SimSeed("simgnd3", "CES9192", "B-919A", "C919", "CES", destIata, "PEK", 265.0, 1.9, 2.0, 0, false, onGround = true),
+            // RED (MYTHIC) world-renowned ultra-rare heavy transport
+            SimSeed("sim008", "ADB392F", "UR-82008", "A124", "ADB", "ALA", destIata, 282.0, 172.0, 390.0, 24500, true),
+            // Approaching passenger & cargo rare aircraft
+            SimSeed("sim004", "CSC8881", "B-301D", "A359", "CSC", "TFU", destIata, 258.0, 52.0, 295.0, 8900, true),
+            SimSeed("sim005", "UAE302", "A6-EUX", "A388", "UAE", "DXB", destIata, 235.0, 165.0, 445.0, 25800, true),
+            SimSeed("sim006", "DKH1301", "B-1115", "B789", "DKH", "HEL", destIata, 355.0, 118.0, 405.0, 19400, true),
+            SimSeed("sim007", "CKK201", "B-2076", "B77F", "CKK", "LAX", destIata, 202.0, 82.0, 350.0, 14500, true),
+            SimSeed("sim009", "N650GA", "N650GA", "GLF6", "", "HND", destIata, 82.0, 60.0, 310.0, 10400, true),
+            SimSeed("sim010", "FDX5811", "N884FD", "B77F", "FDX", "ANC", destIata, 48.0, 120.0, 395.0, 18500, true),
+            SimSeed("sim011", "CES5103", "B-6923", "A321", "CES", "HGH", destIata, 215.0, 38.0, 260.0, 6800, true),
+            SimSeed("sim012", "CSZ9821", "B-1972", "B738", "CSZ", "SZX", "NKG", 165.0, 52.0, 430.0, 32100, false)
         )
 
         return sortAircraft(
@@ -448,6 +471,10 @@ class AdsbClient {
                     reg = seed.reg,
                     typeCode = seed.type,
                     desc = RarityDatabase.modelNameFor(seed.type),
+                    airlineIcaoHint = seed.airlineIcao.takeIf { it.isNotBlank() },
+                    flightNumber = null,
+                    fr24Id = null,
+                    dbFlags = 0,
                     lat = lat,
                     lon = lon,
                     altFeet = altFt,

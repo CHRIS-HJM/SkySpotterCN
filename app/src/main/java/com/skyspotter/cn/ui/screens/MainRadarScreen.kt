@@ -338,6 +338,8 @@ fun MainRadarScreen(
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(Modifier.width(10.dp))
+                LegendDot(palette.mythic, "红")
+                Spacer(Modifier.width(6.dp))
                 LegendDot(palette.legendary, "金")
                 Spacer(Modifier.width(6.dp))
                 LegendDot(palette.epic, "紫")
@@ -361,7 +363,8 @@ fun MainRadarScreen(
                         RarityTier.COMMON to "全部",
                         RarityTier.RARE to "蓝+",
                         RarityTier.EPIC to "紫+",
-                        RarityTier.LEGENDARY to "仅金"
+                        RarityTier.LEGENDARY to "金+",
+                        RarityTier.MYTHIC to "仅红"
                     )
                     options.forEach { (tier, label) ->
                         val active = settings.minDisplayTier == tier && (!settings.hideCommonAircraft || tier != RarityTier.COMMON)
@@ -656,26 +659,11 @@ private fun SelectedAircraftCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RarityBadge(aircraft.rarity.tier)
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(5.dp))
+            RolePill(role = aircraft.role)
+            Spacer(Modifier.width(5.dp))
             StatusPill(status = aircraft.status)
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = aircraft.displayTitle,
-                    color = palette.textPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${aircraft.registration.ifBlank { "-" }} · ${aircraft.callsign} · ${aircraft.typeCode.ifBlank { "民航" }} · ${aircraft.routeText}",
-                    color = palette.textSecondary,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Spacer(Modifier.weight(1f))
             IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
                 Icon(
                     imageVector = Icons.Rounded.Close,
@@ -686,16 +674,49 @@ private fun SelectedAircraftCard(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
 
-        // Aircraft Type Picture (real cached photo + offline bespoke side-profile illustration)
-        AircraftTypeVisual(
-            typeCode = aircraft.typeCode,
-            rarityTier = aircraft.rarity.tier,
-            showOnlinePhoto = showOnlinePhoto,
+        Text(
+            text = aircraft.displayTitle,
+            color = palette.textPrimary,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = buildString {
+                if (aircraft.airlineName.isNotBlank()) {
+                    append(aircraft.airlineName)
+                    append(" · ")
+                }
+                append(aircraft.registration.ifBlank { "-" })
+                append(" · ")
+                append(aircraft.callsign)
+                if (aircraft.typeCode.isNotBlank()) {
+                    append(" · ")
+                    append(aircraft.typeCode)
+                }
+                append(" · ")
+                append(aircraft.routeText)
+            },
+            color = palette.textSecondary,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        // Strict exact-airframe real photo ONLY (renders nothing if this specific airframe has no photo)
+        ExactAircraftPhotoView(
+            registration = aircraft.registration,
+            hex = aircraft.hex,
+            fr24Id = aircraft.fr24Id,
+            enabled = showOnlinePhoto,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(96.dp),
+                .padding(top = 10.dp),
+            height = 132.dp,
             cornerRadius = 13.dp,
             compact = false
         )
@@ -744,7 +765,7 @@ private fun SelectedAircraftCard(
                     .weight(1f)
                     .clip(RoundedCornerShape(11.dp))
                     .background(
-                        if (aircraft.rarity.isWatchedMatch) palette.legendary.copy(alpha = 0.16f)
+                        if (aircraft.rarity.isWatchedMatch) palette.mythic.copy(alpha = 0.16f)
                         else palette.surfaceElevated
                     )
                     .clickable(onClick = onToggleWatch)
@@ -755,13 +776,13 @@ private fun SelectedAircraftCard(
                 Icon(
                     imageVector = if (aircraft.rarity.isWatchedMatch) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = null,
-                    tint = if (aircraft.rarity.isWatchedMatch) palette.legendary else palette.textPrimary,
+                    tint = if (aircraft.rarity.isWatchedMatch) palette.mythic else palette.textPrimary,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
                     text = if (aircraft.rarity.isWatchedMatch) "已特别关注" else "特别关注",
-                    color = if (aircraft.rarity.isWatchedMatch) palette.legendary else palette.textPrimary,
+                    color = if (aircraft.rarity.isWatchedMatch) palette.mythic else palette.textPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -792,6 +813,32 @@ private fun SelectedAircraftCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun RolePill(role: AircraftRole) {
+    val palette = LocalApplePalette.current
+    val color = when (role) {
+        AircraftRole.CARGO -> if (palette.isDark) Color(0xFFFF9F0A) else Color(0xFFC96A00)
+        AircraftRole.MILITARY, AircraftRole.GOVERNMENT_VIP, AircraftRole.TEST_OR_SPECIAL -> palette.mythic
+        AircraftRole.BIZJET -> palette.epic
+        AircraftRole.PASSENGER -> palette.textSecondary
+        AircraftRole.UNKNOWN -> palette.textTertiary
+    }
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(color.copy(alpha = if (palette.isDark) 0.2f else 0.12f))
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+        Text(
+            text = role.shortLabel,
+            color = color,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
     }
 }
 
@@ -966,14 +1013,13 @@ private fun AirportArrivalsDrawer(
                                     .padding(horizontal = 16.dp, vertical = 11.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    // Crisp compact aircraft type thumbnail
-                                    AircraftTypeVisual(
-                                        typeCode = ac.typeCode,
-                                        rarityTier = ac.rarity.tier,
-                                        showOnlinePhoto = showOnlinePhoto,
-                                        modifier = Modifier.width(58.dp).height(38.dp),
-                                        cornerRadius = 8.dp,
-                                        compact = true
+                                    // Crisp vertical rarity color bar (no mismatched generic stock thumbnail)
+                                    Box(
+                                        modifier = Modifier
+                                            .width(4.dp)
+                                            .height(38.dp)
+                                            .clip(CircleShape)
+                                            .background(color)
                                     )
                                     Spacer(Modifier.width(10.dp))
                                     Column(Modifier.weight(1f)) {
@@ -990,14 +1036,16 @@ private fun AirportArrivalsDrawer(
                                             Spacer(Modifier.width(5.dp))
                                             RarityBadge(ac.rarity.tier, compact = true)
                                             Spacer(Modifier.width(4.dp))
+                                            RolePill(role = ac.role)
+                                            Spacer(Modifier.width(4.dp))
                                             StatusPill(status = ac.status)
                                         }
                                         Spacer(Modifier.height(2.dp))
                                         Text(
                                             text = if (ac.isAtFocusAirport) {
-                                                "${ac.registration.ifBlank { ac.callsign }} · ${ac.routeText} · ${airport.iata}本场 · ${ac.groundSpeedKmh}km/h"
+                                                "${ac.airlineName} · ${ac.registration.ifBlank { ac.callsign }} · ${ac.routeText} · ${airport.iata}本场"
                                             } else {
-                                                "${ac.registration.ifBlank { ac.callsign }} · ${ac.routeText} · ${dir}${ac.distanceToFocusKm.toInt()}km · ${ac.altitudeMeters}m"
+                                                "${ac.airlineName} · ${ac.registration.ifBlank { ac.callsign }} · ${ac.routeText} · ${dir}${ac.distanceToFocusKm.toInt()}km"
                                             },
                                             color = palette.textSecondary,
                                             fontSize = 12.sp,

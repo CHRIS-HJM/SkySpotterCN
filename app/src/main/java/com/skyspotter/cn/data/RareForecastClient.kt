@@ -53,9 +53,10 @@ class RareForecastClient {
         )
 
         private val aircraftKeywordRules: List<Triple<Regex, String, Pair<String, RarityTier>>> = listOf(
-            Triple(Regex("\\b(AN-?124|A124|安-?124)\\b", RegexOption.IGNORE_CASE), "A124", "安-124" to RarityTier.LEGENDARY),
-            Triple(Regex("(大白鲸|Beluga\\s?XL|Beluga|A3ST|A337)", RegexOption.IGNORE_CASE), "A337", "空客 A330-743L" to RarityTier.LEGENDARY),
-            Triple(Regex("(Dreamlifter|梦想运输者|BLCF)", RegexOption.IGNORE_CASE), "BLCF", "波音 747-400LCF" to RarityTier.LEGENDARY),
+            Triple(Regex("\\b(AN-?124|A124|安-?124)\\b", RegexOption.IGNORE_CASE), "A124", "安-124" to RarityTier.MYTHIC),
+            Triple(Regex("(大白鲸|Beluga\\s?XL|Beluga|A3ST|A337)", RegexOption.IGNORE_CASE), "A337", "空客 A330-743L" to RarityTier.MYTHIC),
+            Triple(Regex("(Dreamlifter|梦想运输者|BLCF)", RegexOption.IGNORE_CASE), "BLCF", "波音 747-400LCF" to RarityTier.MYTHIC),
+            Triple(Regex("\\b(C-?17|Y-?20|运-?20|A400M|C-?5M?)\\b", RegexOption.IGNORE_CASE), "C17", "重型特种运输机" to RarityTier.MYTHIC),
             Triple(Regex("\\b(MD-?11|麦道\\s?11)\\b", RegexOption.IGNORE_CASE), "MD11", "麦道 MD-11" to RarityTier.LEGENDARY),
             Triple(Regex("\\b(IL-?96|伊尔-?96)\\b", RegexOption.IGNORE_CASE), "IL96", "伊尔-96" to RarityTier.LEGENDARY),
             Triple(Regex("\\b(A380|A388|空客\\s?380)\\b", RegexOption.IGNORE_CASE), "A388", "空客 A380-800" to RarityTier.EPIC),
@@ -452,7 +453,7 @@ class RareForecastClient {
                     combined.contains(key, ignoreCase = true)
                 )
         }
-        if (matchesWatch) tier = RarityTier.LEGENDARY
+        if (matchesWatch) tier = RarityTier.MYTHIC
 
         // 4. Estimate planned arrival window (days ahead)
         val (daysAhead, dateLabel) = extractPlannedWindow(combined, entry.explicitDaysAhead, nowMs)
@@ -703,8 +704,8 @@ class RareForecastClient {
                 airportNameCn = "郑州新郑",
                 aircraftTypeCode = "A124",
                 aircraftTitle = "安-124",
-                registration = "RA-82044",
-                rarityTier = RarityTier.LEGENDARY,
+                registration = "UR-82008",
+                rarityTier = RarityTier.MYTHIC,
                 plannedDateLabel = "5天后",
                 daysUntilArrival = 5,
                 conciseSummary = "特种大型包机货运任务预告，计划 5 天后经停郑州新郑机场",

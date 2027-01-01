@@ -113,6 +113,13 @@ fun RadarMapView(
                 val label = if (showLabel) {
                     buildString {
                         append(ac.typeCode.ifBlank { ac.registration.ifBlank { ac.callsign } })
+                        if (ac.role == AircraftRole.CARGO) {
+                            append(" 货")
+                        } else if (ac.role == AircraftRole.MILITARY) {
+                            append(" 军")
+                        } else if (ac.role == AircraftRole.GOVERNMENT_VIP) {
+                            append(" 专")
+                        }
                         if (ac.registration.isNotBlank() && ac.typeCode.isNotBlank()) {
                             append(" ")
                             append(ac.registration)
@@ -491,24 +498,31 @@ private class RadarCanvasOverlay(private val holder: RadarOverlayHolder) : Overl
 
             val color = ac.tier.colorInt(isDark)
             val scale = when {
-                ac.isSelected -> 1.28f
-                ac.tier == RarityTier.LEGENDARY -> 1.18f
-                ac.tier == RarityTier.EPIC -> 1.08f
+                ac.isSelected -> 1.30f
+                ac.tier == RarityTier.MYTHIC -> 1.24f
+                ac.tier == RarityTier.LEGENDARY -> 1.16f
+                ac.tier == RarityTier.EPIC -> 1.07f
                 ac.tier == RarityTier.RARE -> 0.98f
                 else -> 0.78f
             } * density
 
-            // Subtle halo for legendary, selected, or rare ground aircraft at the airport
-            if (ac.isSelected || ac.tier == RarityTier.LEGENDARY || (ac.onGround && ac.tier.rank >= RarityTier.RARE.rank)) {
+            // Prominent halo for mythic (red), legendary (gold), selected, or rare ground aircraft at the airport
+            if (ac.isSelected || ac.tier.rank >= RarityTier.LEGENDARY.rank || (ac.onGround && ac.tier.rank >= RarityTier.RARE.rank)) {
+                val isMythic = ac.tier == RarityTier.MYTHIC
+                val haloRadius = when {
+                    ac.onGround -> 14f * density
+                    isMythic -> 19f * density
+                    else -> 17f * density
+                }
                 iconFillPaint.color = Color.argb(
-                    if (ac.isSelected) 55 else if (ac.onGround) 42 else 36,
+                    if (ac.isSelected) 58 else if (isMythic) 52 else if (ac.onGround) 42 else 36,
                     Color.red(color), Color.green(color), Color.blue(color)
                 )
-                canvas.drawCircle(x, y, if (ac.onGround) 14f * density else 17f * density, iconFillPaint)
-                if (ac.isSelected || ac.onGround) {
+                canvas.drawCircle(x, y, haloRadius, iconFillPaint)
+                if (ac.isSelected || ac.onGround || isMythic) {
                     iconStrokePaint.color = color
-                    iconStrokePaint.strokeWidth = (if (ac.isSelected) 1.6f else 1.1f) * density
-                    canvas.drawCircle(x, y, if (ac.onGround) 14f * density else 17f * density, iconStrokePaint)
+                    iconStrokePaint.strokeWidth = (if (ac.isSelected || isMythic) 1.6f else 1.1f) * density
+                    canvas.drawCircle(x, y, haloRadius, iconStrokePaint)
                 }
             }
 

@@ -349,17 +349,19 @@ private fun RareForecastCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Aircraft photo / crisp side-profile illustration
-            AircraftTypeVisual(
-                typeCode = item.aircraftTypeCode,
-                rarityTier = item.rarityTier,
-                showOnlinePhoto = showOnlinePhoto,
-                modifier = Modifier.width(92.dp).height(58.dp),
-                cornerRadius = 11.dp,
-                compact = true
-            )
-
-            Spacer(Modifier.width(11.dp))
+            // Exact airframe photo ONLY if this forecast names a specific registration AND a real photo exists
+            if (!item.registration.isNullOrBlank()) {
+                ExactAircraftPhotoView(
+                    registration = item.registration,
+                    enabled = showOnlinePhoto,
+                    modifier = Modifier
+                        .padding(end = 11.dp)
+                        .width(92.dp),
+                    height = 58.dp,
+                    cornerRadius = 11.dp,
+                    compact = true
+                )
+            }
 
             Column(Modifier.weight(1f)) {
                 Row(
@@ -448,7 +450,7 @@ private fun RareForecastCard(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(7.dp))
-                    .background(if (isWatched) palette.legendary.copy(alpha = 0.16f) else palette.groupedBackground)
+                    .background(if (isWatched) palette.mythic.copy(alpha = 0.16f) else palette.groupedBackground)
                     .clickable(onClick = onToggleWatch)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -456,13 +458,13 @@ private fun RareForecastCard(
                 Icon(
                     imageVector = if (isWatched) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                     contentDescription = null,
-                    tint = if (isWatched) palette.legendary else palette.textSecondary,
+                    tint = if (isWatched) palette.mythic else palette.textSecondary,
                     modifier = Modifier.size(13.dp)
                 )
                 Spacer(Modifier.width(3.dp))
                 Text(
                     text = if (isWatched) "已关注" else "关注机型",
-                    color = if (isWatched) palette.legendary else palette.textSecondary,
+                    color = if (isWatched) palette.mythic else palette.textSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
                 )
@@ -686,12 +688,12 @@ private fun ColumnScope.FollowManagerTab(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(
-                                    if (active) palette.legendary.copy(alpha = 0.16f)
+                                    if (active) palette.mythic.copy(alpha = 0.16f)
                                     else palette.groupedBackground
                                 )
                                 .border(
                                     0.5.dp,
-                                    if (active) palette.legendary.copy(alpha = 0.5f) else palette.hairline,
+                                    if (active) palette.mythic.copy(alpha = 0.5f) else palette.hairline,
                                     RoundedCornerShape(8.dp)
                                 )
                                 .clickable {
@@ -702,7 +704,7 @@ private fun ColumnScope.FollowManagerTab(
                         ) {
                             Text(
                                 text = if (active) "★ $label" else "+ $label",
-                                color = if (active) palette.legendary else palette.textSecondary,
+                                color = if (active) palette.mythic else palette.textSecondary,
                                 fontSize = 12.sp,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
                             )
@@ -728,8 +730,8 @@ private fun ColumnScope.FollowManagerTab(
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(palette.legendary.copy(alpha = 0.14f))
-                                    .border(0.5.dp, palette.legendary.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                    .background(palette.mythic.copy(alpha = 0.14f))
+                                    .border(0.5.dp, palette.mythic.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
                                     .clickable {
                                         onToggleWatch(item)
                                         onRefreshForecasts()
@@ -739,7 +741,7 @@ private fun ColumnScope.FollowManagerTab(
                             ) {
                                 Text(
                                     text = "★ $item",
-                                    color = palette.legendary,
+                                    color = palette.mythic,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -747,7 +749,7 @@ private fun ColumnScope.FollowManagerTab(
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "移除",
-                                    tint = palette.legendary,
+                                    tint = palette.mythic,
                                     modifier = Modifier.size(13.dp)
                                 )
                             }

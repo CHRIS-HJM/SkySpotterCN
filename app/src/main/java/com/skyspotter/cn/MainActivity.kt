@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
             app.settingsStore.update { s ->
                 val labels = s.customSoundLabels.toMutableMap().apply { put(uriStr, displayName) }
                 when (tier) {
+                    RarityTier.MYTHIC -> s.copy(mythicSoundUri = uriStr, customSoundLabels = labels)
                     RarityTier.LEGENDARY -> s.copy(legendarySoundUri = uriStr, customSoundLabels = labels)
                     RarityTier.EPIC -> s.copy(epicSoundUri = uriStr, customSoundLabels = labels)
                     else -> s.copy(rareSoundUri = uriStr, customSoundLabels = labels)

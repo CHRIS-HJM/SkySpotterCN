@@ -16,9 +16,20 @@ enum class RarityTier(
     COMMON(0, "普通", "普通", 0xFFAEAEB2.toInt(), 0xFF636366.toInt()),
     RARE(1, "稀有", "稀有", 0xFF007AFF.toInt(), 0xFF0A84FF.toInt()),
     EPIC(2, "史诗", "史诗", 0xFFAF52DE.toInt(), 0xFFBF5AF2.toInt()),
-    LEGENDARY(3, "传奇", "传奇", 0xFFC98A00.toInt(), 0xFFFFD60A.toInt());
+    LEGENDARY(3, "传奇", "传奇", 0xFFC98A00.toInt(), 0xFFFFD60A.toInt()),
+    MYTHIC(4, "瞩目", "瞩目", 0xFFD70015.toInt(), 0xFFFF3B30.toInt());
 
     fun colorInt(isDark: Boolean): Int = if (isDark) darkArgb else lightArgb
+}
+
+enum class AircraftRole(val label: String, val shortLabel: String) {
+    PASSENGER("客运", "客机"),
+    CARGO("货运", "货机"),
+    BIZJET("公务", "公务机"),
+    GOVERNMENT_VIP("政要专机", "专机"),
+    MILITARY("军用特种", "军机"),
+    TEST_OR_SPECIAL("试飞/科研", "特种"),
+    UNKNOWN("通用航空", "通航")
 }
 
 enum class AircraftSilhouette {
@@ -77,7 +88,7 @@ data class Airport(
 
 data class RarityAssessment(
     val tier: RarityTier,
-    val tagTitle: String?, // e.g., "东航进博号彩绘" or "四发巨无霸 A380"
+    val tagTitle: String?, // Official model / real livery title only (no cheesy nicknames)
     val reason: String,
     val isWatchedMatch: Boolean = false
 )
@@ -88,6 +99,11 @@ data class Aircraft(
     val registration: String,
     val typeCode: String,
     val typeDescription: String,
+    val airlineName: String = "",
+    val airlineIcao: String? = null,
+    val flightNumber: String? = null,
+    val role: AircraftRole = AircraftRole.PASSENGER,
+    val fr24Id: String? = null,
     val lat: Double,
     val lon: Double,
     val altitudeFeet: Int,
@@ -134,16 +150,16 @@ data class TrailPoint(val lat: Double, val lon: Double)
 
 data class RareForecastItem(
     val id: String,
-    val airportIata: String?, // Matched airport IATA if known (e.g. "PVG"), null for nationwide/multi-airport
-    val airportNameCn: String, // e.g. "上海浦东" or "国内热门机场"
-    val aircraftTypeCode: String, // e.g. "A388", "B748", "C919"
-    val aircraftTitle: String, // e.g. "空客 A380 双层巨无霸" / "东航进博号彩绘"
+    val airportIata: String?,
+    val airportNameCn: String,
+    val aircraftTypeCode: String,
+    val aircraftTitle: String,
     val registration: String? = null,
     val rarityTier: RarityTier,
-    val plannedDateLabel: String, // e.g. "明日", "2天后", "1月4日", "近日"
-    val daysUntilArrival: Int?, // 0 = today, 1 = tomorrow, ..., null if unspecified
-    val conciseSummary: String, // Condensed 1-2 line spotter digest
-    val sourceName: String, // e.g. "AeroRoutes", "航空资讯", "新浪航空", "演练预告"
+    val plannedDateLabel: String,
+    val daysUntilArrival: Int?,
+    val conciseSummary: String,
+    val sourceName: String,
     val sourceUrl: String? = null,
     val publishedAtMs: Long = System.currentTimeMillis(),
     val matchesFollowedAirport: Boolean = false,
@@ -174,6 +190,7 @@ data class AppSettings(
     val arrivalAlertEtaMinutes: Int = 25,
     val forecastAlertsEnabled: Boolean = true,
     val forecastLeadDays: Int = 3,
+    val mythicSoundUri: String = BuiltinSound.RADAR_PING.id,
     val legendarySoundUri: String = BuiltinSound.CABIN_CHIME.id,
     val epicSoundUri: String = BuiltinSound.RADAR_PING.id,
     val rareSoundUri: String = BuiltinSound.GLASS_DROP.id,

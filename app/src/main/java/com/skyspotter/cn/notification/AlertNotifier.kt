@@ -77,6 +77,7 @@ class AlertNotifier(
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 enableVibration(true)
                 vibrationPattern = when (tier) {
+                    RarityTier.MYTHIC -> longArrayOf(0, 220, 90, 220, 90, 320)
                     RarityTier.LEGENDARY -> longArrayOf(0, 180, 100, 180, 100, 260)
                     RarityTier.EPIC -> longArrayOf(0, 160, 100, 160)
                     else -> longArrayOf(0, 140)
@@ -147,6 +148,7 @@ class AlertNotifier(
 
         if (tracked != null) {
             val tierBadge = when (tracked.rarity.tier) {
+                RarityTier.MYTHIC -> "红 · 瞩目"
                 RarityTier.LEGENDARY -> "金 · 传奇"
                 RarityTier.EPIC -> "紫 · 史诗"
                 RarityTier.RARE -> "蓝 · 稀有"
@@ -158,14 +160,19 @@ class AlertNotifier(
                 tracked.etaMinutesToFocus != null -> "预计 ${tracked.etaMinutesToFocus} 分钟落地${airport.nameCn}"
                 else -> "${tracked.status.label} · 距${airport.nameCn} ${tracked.distanceToFocusKm.toInt()}km"
             }
+            val airlineTag = buildString {
+                if (tracked.airlineName.isNotBlank()) append(tracked.airlineName)
+                if (isNotEmpty()) append("·")
+                append(tracked.role.shortLabel)
+            }
             val title = "[$tierBadge] ${tracked.displayTitle}"
             val shortBody = if (tracked.onGround) {
-                "$etaPart · 地速 ${tracked.groundSpeedKmh}km/h · ${tracked.routeText}"
+                "$airlineTag · $etaPart · ${tracked.routeText}"
             } else {
-                "$etaPart · $dir · ${tracked.altitudeMeters}m"
+                "$airlineTag · $etaPart · $dir"
             }
             val expandedBody = buildString {
-                append(etaPart)
+                append("$airlineTag · $etaPart")
                 append("\n")
                 if (tracked.onGround) {
                     append("状态：${tracked.status.label} · 地面速度 ${tracked.groundSpeedKmh}km/h")
@@ -220,6 +227,7 @@ class AlertNotifier(
         arrivingSoon: Boolean
     ) {
         val soundSpec = when (aircraft.rarity.tier) {
+            RarityTier.MYTHIC -> settings.mythicSoundUri
             RarityTier.LEGENDARY -> settings.legendarySoundUri
             RarityTier.EPIC -> settings.epicSoundUri
             else -> settings.rareSoundUri
@@ -238,11 +246,12 @@ class AlertNotifier(
         )
 
         val dir = CoordTransform.compassDirectionCn(aircraft.bearingFromFocusDeg)
+        val airlinePrefix = if (aircraft.airlineName.isNotBlank()) "${aircraft.airlineName}（${aircraft.role.shortLabel}）· " else ""
         val title = "[${aircraft.rarity.tier.label}] ${aircraft.displayTitle}"
         val summary = if (arrivingSoon && aircraft.etaMinutesToFocus != null) {
-            "预计 ${aircraft.etaMinutesToFocus} 分钟后降落${airport.nameCn} · 当前位于${dir} ${aircraft.distanceToFocusKm.toInt()}km · 高度 ${aircraft.altitudeMeters}m"
+            "${airlinePrefix}预计 ${aircraft.etaMinutesToFocus} 分钟后降落${airport.nameCn} · 当前位于${dir} ${aircraft.distanceToFocusKm.toInt()}km · 高度 ${aircraft.altitudeMeters}m"
         } else {
-            "正在附近${dir} ${aircraft.distanceToFocusKm.toInt()}km 飞过 · 高度 ${aircraft.altitudeMeters}m · ${aircraft.routeText}"
+            "${airlinePrefix}正在附近${dir} ${aircraft.distanceToFocusKm.toInt()}km 飞过 · 高度 ${aircraft.altitudeMeters}m · ${aircraft.routeText}"
         }
 
         val notif = NotificationCompat.Builder(context, channelId)
@@ -265,18 +274,27 @@ class AlertNotifier(
     fun sendTestAlert(tier: RarityTier, settings: AppSettings, airport: Airport) {
         val sample = Aircraft(
             hex = "test_${tier.name.lowercase()}",
-            callsign = "CES9191",
+            callsign = if (tier == RarityTier.MYTHIC) "ADB392F" else "CES9191",
             registration = when (tier) {
-                RarityTier.LEGENDARY -> "B-919A"
+                RarityTier.MYTHIC -> "UR-82008"
+                RarityTier.LEGENDARY -> "B-2485"
                 RarityTier.EPIC -> "B-2002"
                 else -> "B-1115"
             },
             typeCode = when (tier) {
-                RarityTier.LEGENDARY -> "C919"
+                RarityTier.MYTHIC -> "A124"
+                RarityTier.LEGENDARY -> "B748"
                 RarityTier.EPIC -> "B77W"
                 else -> "B789"
             },
             typeDescription = "测试机型",
+            airlineName = when (tier) {
+                RarityTier.MYTHIC -> "安东诺夫航空"
+                RarityTier.LEGENDARY -> "中国国际航空"
+                RarityTier.EPIC -> "中国东方航空"
+                else -> "吉祥航空"
+            },
+            role = if (tier == RarityTier.MYTHIC) AircraftRole.CARGO else AircraftRole.PASSENGER,
             lat = airport.lat + 0.4,
             lon = airport.lon + 0.5,
             altitudeFeet = 14800,
@@ -288,7 +306,8 @@ class AlertNotifier(
             rarity = RarityAssessment(
                 tier = tier,
                 tagTitle = when (tier) {
-                    RarityTier.LEGENDARY -> "中国商飞 C919（测试）"
+                    RarityTier.MYTHIC -> "安-124（瞩目测试）"
+                    RarityTier.LEGENDARY -> "国航 波音 747-8（测试）"
                     RarityTier.EPIC -> "东航 进博号 · B777-300ER（测试）"
                     else -> "波音 787-9（测试）"
                 },
@@ -309,6 +328,7 @@ class AlertNotifier(
         settings: AppSettings
     ) {
         val soundSpec = when (item.rarityTier) {
+            RarityTier.MYTHIC -> settings.mythicSoundUri
             RarityTier.LEGENDARY -> settings.legendarySoundUri
             RarityTier.EPIC -> settings.epicSoundUri
             else -> settings.rareSoundUri

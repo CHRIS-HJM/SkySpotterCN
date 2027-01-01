@@ -1,11 +1,11 @@
 {
-  "versionName": "1.2.1",
-  "versionCode": 5,
-  "title": "天际雷达 v1.2.1",
-  "releaseNotes": "1. 新增国内免代理直连检查更新：并行探测香港/国内加速节点、Fastly/GCore/jsDelivr CDN 与 GitHub 官方源，无须翻墙即可秒查新版。\n2. 新增多线路国内加速下载与自动容灾：内置 4 条国内实测可用加速线路 + ZIP/APK 文件头校验，单条线路超时自动切换下一条，下载完成后自动拉起安装。\n3. 支持云端动态下发加速线路与国内直链，后续无需改代码即可随时维护更新通道。",
-  "releasePageUrl": "https://github.com/CHRIS-HJM/SkySpotterCN/releases/tag/v1.2.1",
-  "apkUrl": "https://github.com/CHRIS-HJM/SkySpotterCN/releases/download/v1.2.1/SkySpotterCN-v1.2.1.apk",
-  "apkSizeBytes": 17834778,
+  "versionName": "1.3.0",
+  "versionCode": 6,
+  "title": "天际雷达 v1.3.0",
+  "releaseNotes": "1. 新增航司与用途识别：内置国内外 150+ 客运、货运、公务及军政机构数据库，支持解析实时航班的所属航司，并标注「客机 / 货机 / 公务机 / 专机 / 军机 / 特种」标签。\n2. 新增最高稀有度红色档（瞩目）：涵盖安-124、空客 A330-743L、波音 747-400LCF、大型军用运输机/特种军机（C-17 / C-5 / A400M / 运-20 等公开 ADS-B 目标）、政要专机、原型试飞机，以及你自选加入「特别关注」的飞机，雷达与筛选项均支持「仅红」及独立红档提醒音效。\n3. 重写本机原机实拍图引擎：严格按飞机注册号与 ICAO24 编号从 Planespotters / JetPhotos 检索这架飞机本机的真实照片并展示摄影师署名；若未收录原机照片则直接隐藏，不再展示无关的同型号其他航司图片。",
+  "releasePageUrl": "https://github.com/CHRIS-HJM/SkySpotterCN/releases/tag/v1.3.0",
+  "apkUrl": "https://github.com/CHRIS-HJM/SkySpotterCN/releases/download/v1.3.0/SkySpotterCN-v1.3.0.apk",
+  "apkSizeBytes": 17834782,
   "cnApkUrls": [],
   "mirrorPrefixes": [
     "https://hk.gh-proxy.com/",

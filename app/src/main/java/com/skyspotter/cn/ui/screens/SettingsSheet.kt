@@ -190,7 +190,7 @@ fun SettingsSheet(
         AppleSectionCard {
             AppleToggleRow(
                 title = "隐藏普通机型",
-                subtitle = "只显示稀有（蓝）、史诗（紫）与传奇（金）飞机",
+                subtitle = "只显示稀有（蓝）、史诗（紫）、传奇（金）与瞩目（红）飞机",
                 checked = settings.hideCommonAircraft,
                 onCheckedChange = { v -> onUpdate { it.copy(hideCommonAircraft = v) } }
             )
@@ -231,8 +231,8 @@ fun SettingsSheet(
             )
             AppleHairline()
             AppleToggleRow(
-                title = "在线加载机型实拍图",
-                subtitle = "自动获取并缓存不同机型实拍图；关闭或离线时展示内置极简侧视机型插画",
+                title = "显示本机原机实拍图",
+                subtitle = "按飞机注册号检索该架飞机真实照片；未收录原机照片时自动隐藏，不展示无关机型图",
                 checked = settings.showOnlineAircraftPhotos,
                 onCheckedChange = { v -> onUpdate { it.copy(showOnlineAircraftPhotos = v) } }
             )
@@ -263,9 +263,9 @@ fun SettingsSheet(
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
                 AppleSegmentedControl(
-                    options = listOf(RarityTier.RARE, RarityTier.EPIC, RarityTier.LEGENDARY),
+                    options = listOf(RarityTier.RARE, RarityTier.EPIC, RarityTier.LEGENDARY, RarityTier.MYTHIC),
                     selected = if (settings.minAlertTier == RarityTier.COMMON) RarityTier.RARE else settings.minAlertTier,
-                    labelOf = { "${it.label}及以上" },
+                    labelOf = { if (it == RarityTier.MYTHIC) "仅红" else "${it.label}+" },
                     onSelect = { tier -> onUpdate { it.copy(minAlertTier = tier) } }
                 )
             }
@@ -305,6 +305,7 @@ fun SettingsSheet(
         AppleSectionHeader("自定义提醒音效（点击试听 · 支持本地音频）")
         AppleSectionCard {
             val tiers = listOf(
+                Triple(RarityTier.MYTHIC, "瞩目（红）提醒音效", settings.mythicSoundUri),
                 Triple(RarityTier.LEGENDARY, "传奇（金）提醒音效", settings.legendarySoundUri),
                 Triple(RarityTier.EPIC, "史诗（紫）提醒音效", settings.epicSoundUri),
                 Triple(RarityTier.RARE, "稀有（蓝）提醒音效", settings.rareSoundUri)
@@ -368,6 +369,7 @@ fun SettingsSheet(
                                     .clickable {
                                         onUpdate { s ->
                                             when (tier) {
+                                                RarityTier.MYTHIC -> s.copy(mythicSoundUri = sound.id)
                                                 RarityTier.LEGENDARY -> s.copy(legendarySoundUri = sound.id)
                                                 RarityTier.EPIC -> s.copy(epicSoundUri = sound.id)
                                                 else -> s.copy(rareSoundUri = sound.id)
@@ -443,7 +445,7 @@ fun SettingsSheet(
         }
 
         // 6. Custom Watched List
-        AppleSectionHeader("自选特别关注（自动升格为金色并优先上锁屏）")
+        AppleSectionHeader("自选特别关注（自动升格为红色并优先上锁屏）")
         AppleSectionCard {
             Column(Modifier.padding(14.dp)) {
                 Row(
@@ -504,8 +506,8 @@ fun SettingsSheet(
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(palette.legendary.copy(alpha = 0.14f))
-                                    .border(0.5.dp, palette.legendary.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                    .background(palette.mythic.copy(alpha = 0.14f))
+                                    .border(0.5.dp, palette.mythic.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
                                     .clickable {
                                         onUpdate { it.copy(watchedIdentifiers = it.watchedIdentifiers - item) }
                                         onRefreshNow()
@@ -515,7 +517,7 @@ fun SettingsSheet(
                             ) {
                                 Text(
                                     text = "★ $item",
-                                    color = palette.legendary,
+                                    color = palette.mythic,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -523,7 +525,7 @@ fun SettingsSheet(
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "移除",
-                                    tint = palette.legendary,
+                                    tint = palette.mythic,
                                     modifier = Modifier.size(13.dp)
                                 )
                             }

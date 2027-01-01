@@ -75,6 +75,8 @@ class SettingsStore(context: Context) {
             arrivalAlertEtaMinutes = prefs.getInt("arrival_eta_min", 25),
             forecastAlertsEnabled = prefs.getBoolean("forecast_alerts_enabled", true),
             forecastLeadDays = prefs.getInt("forecast_lead_days", 3).coerceIn(1, 7),
+            mythicSoundUri = prefs.getString("sound_mythic", BuiltinSound.RADAR_PING.id)
+                ?: BuiltinSound.RADAR_PING.id,
             legendarySoundUri = prefs.getString("sound_legendary", BuiltinSound.CABIN_CHIME.id)
                 ?: BuiltinSound.CABIN_CHIME.id,
             epicSoundUri = prefs.getString("sound_epic", BuiltinSound.RADAR_PING.id)
@@ -118,6 +120,7 @@ class SettingsStore(context: Context) {
             .putInt("arrival_eta_min", s.arrivalAlertEtaMinutes)
             .putBoolean("forecast_alerts_enabled", s.forecastAlertsEnabled)
             .putInt("forecast_lead_days", s.forecastLeadDays)
+            .putString("sound_mythic", s.mythicSoundUri)
             .putString("sound_legendary", s.legendarySoundUri)
             .putString("sound_epic", s.epicSoundUri)
             .putString("sound_rare", s.rareSoundUri)

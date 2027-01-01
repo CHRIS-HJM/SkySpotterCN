@@ -7,7 +7,7 @@ object RarityDatabase {
         val tier: RarityTier
     )
 
-    // Curated China & China-visiting special liveries (no nicknames, clean official names only)
+    // Curated China & China-visiting special liveries (clean official names only, zero nicknames)
     private val specialRegistrations: Map<String, SpecialLivery> = mapOf(
         // Legendary iconic registrations
         "B-919A" to SpecialLivery("C919 首架机", RarityTier.LEGENDARY),
@@ -58,37 +58,77 @@ object RarityDatabase {
         "B-KPB" to SpecialLivery("国泰 香港精神号 · B777-300ER", RarityTier.EPIC)
     )
 
-    // Clean model names ONLY — no nicknames
-    private val legendaryTypes: Map<String, String> = mapOf(
+    // RED TIER (MYTHIC): World-renowned ultra-rare heavy transports, VIP / Gov, military heavy & special aircraft, prototypes
+    private val mythicTypes: Map<String, String> = mapOf(
         "A124" to "安-124",
         "A225" to "安-225",
         "A3ST" to "空客 A300-600ST",
         "A337" to "空客 A330-743L",
         "BLCF" to "波音 747-400LCF",
+        "Y20" to "运-20",
+        "C17" to "波音 C-17",
+        "C5" to "洛克希德 C-5",
+        "C5M" to "洛克希德 C-5M",
+        "A400" to "空客 A400M",
+        "VC25" to "波音 VC-25",
+        "E4" to "波音 E-4B",
+        "E4B" to "波音 E-4B",
+        "C32" to "波音 C-32",
+        "C40" to "波音 C-40",
+        "E3CF" to "波音 E-3",
+        "E3TF" to "波音 E-3",
+        "E6" to "波音 E-6B",
+        "P8" to "波音 P-8",
+        "KC10" to "麦道 KC-10",
+        "KC35" to "波音 KC-135",
+        "K35R" to "波音 KC-135R",
+        "KC46" to "波音 KC-46",
+        "C130" to "洛克希德 C-130",
+        "C30J" to "洛克希德 C-130J",
+        "C2" to "川崎 C-2",
+        "B52" to "波音 B-52",
+        "B1" to "罗克韦尔 B-1B",
+        "B2" to "诺斯罗普 B-2",
+        "RQ4" to "诺斯罗普 RQ-4",
+        "IL78" to "伊尔-78",
+        "AN22" to "安-22",
+        "TU95" to "图-95",
+        "TU160" to "图-160",
+        "B779" to "波音 777-9",
+        "B778" to "波音 777-8"
+    )
+
+    // GOLD TIER (LEGENDARY): Ultra-rare commercial / trijet / classic quads
+    private val legendaryTypes: Map<String, String> = mapOf(
         "MD11" to "麦道 MD-11",
         "DC10" to "麦道 DC-10",
         "IL96" to "伊尔-96",
+        "IL76" to "伊尔-76",
         "T204" to "图-204",
-        "B74S" to "波音 747SP"
+        "B74S" to "波音 747SP",
+        "B742" to "波音 747-200",
+        "B743" to "波音 747-300",
+        "AN12" to "安-12"
     )
 
+    // PURPLE TIER (EPIC): Rare quads, flagship widebodies, C919
     private val epicTypes: Map<String, String> = mapOf(
         "A388" to "空客 A380-800",
         "B748" to "波音 747-8",
+        "B748F" to "波音 747-8F",
         "B744" to "波音 747-400",
-        "B742" to "波音 747-200",
+        "B744F" to "波音 747-400F",
+        "B74F" to "波音 747F",
         "A346" to "空客 A340-600",
         "A343" to "空客 A340-300",
         "A345" to "空客 A340-500",
         "C919" to "中国商飞 C919",
-        "IL76" to "伊尔-76",
         "A35K" to "空客 A350-1000",
         "A339" to "空客 A330-900",
-        "A338" to "空客 A330-800",
-        "B778" to "波音 777-8",
-        "B779" to "波音 777-9"
+        "A338" to "空客 A330-800"
     )
 
+    // BLUE TIER (RARE): Widebodies, freighters, C909, long-range bizjets
     private val rareTypes: Map<String, String> = mapOf(
         "B77W" to "波音 777-300ER",
         "B77L" to "波音 777-200LR",
@@ -101,9 +141,12 @@ object RarityDatabase {
         "A359" to "空客 A350-900",
         "A333" to "空客 A330-300",
         "A332" to "空客 A330-200",
+        "A332F" to "空客 A330-200F",
         "B763" to "波音 767-300",
+        "B763F" to "波音 767-300F",
         "B764" to "波音 767-400",
         "B752" to "波音 757-200",
+        "B752F" to "波音 757-200F",
         "B753" to "波音 757-300",
         "A306" to "空客 A300-600",
         "C909" to "中国商飞 C909",
@@ -112,6 +155,7 @@ object RarityDatabase {
         "GL7T" to "庞巴迪 Global 7500",
         "GLEX" to "庞巴迪 Global Express",
         "GLF6" to "湾流 G650",
+        "GLF5" to "湾流 G550",
         "GA7C" to "湾流 G700",
         "GA6C" to "湾流 G600",
         "GA5C" to "湾流 G500",
@@ -130,44 +174,45 @@ object RarityDatabase {
         "B738" to "波音 737-800",
         "B737" to "波音 737-700",
         "B739" to "波音 737-900",
+        "B733" to "波音 737-300",
+        "B734" to "波音 737-400",
         "B38M" to "波音 737 MAX 8",
         "E190" to "巴航工业 E190",
         "E195" to "巴航工业 E195",
         "CRJ9" to "庞巴迪 CRJ-900"
     )
 
-    private val cargoTypes = setOf("A124", "A3ST", "A337", "BLCF", "MD11", "IL76", "B77F", "B744", "B748", "B763", "B752", "A306")
-    private val bizjetTypes = setOf("GL7T", "GLEX", "GLF6", "GLF5", "GA7C", "GA6C", "GA5C", "FA8X", "FA7X", "CL60", "CL35", "C68A", "E55P", "LJ75")
-    private val wideTypes = setOf("A388", "B748", "B744", "A346", "A343", "A35K", "A359", "A339", "A338", "A333", "A332", "B77W", "B77L", "B772", "B773", "B78X", "B789", "B788", "B763", "B764", "IL96")
+    private val bizjetTypes = setOf(
+        "GL7T", "GLEX", "GLF6", "GLF5", "GA7C", "GA6C", "GA5C",
+        "FA8X", "FA7X", "CL60", "CL35", "C68A", "E55P", "LJ75"
+    )
+    private val wideTypes = setOf(
+        "A388", "B748", "B748F", "B744", "B744F", "B74F", "B742", "B743", "B74S",
+        "A346", "A343", "A345", "A35K", "A359", "A339", "A338", "A333", "A332", "A332F",
+        "B77W", "B77L", "B77F", "B772", "B773", "B778", "B779",
+        "B78X", "B789", "B788", "B763", "B763F", "B764",
+        "IL96", "IL76", "A124", "A225", "A3ST", "A337", "BLCF", "MD11", "DC10",
+        "C17", "C5", "C5M", "Y20", "A400", "VC25", "E4", "E4B", "KC10", "KC35", "K35R", "KC46"
+    )
 
     fun modelNameFor(typeCode: String): String {
         val tc = typeCode.trim().uppercase()
-        if (tc.isEmpty()) return "民航客机"
-        return legendaryTypes[tc]
+        if (tc.isEmpty()) return "未知机型"
+        return mythicTypes[tc]
+            ?: legendaryTypes[tc]
             ?: epicTypes[tc]
             ?: rareTypes[tc]
             ?: commonTypes[tc]
             ?: tc
     }
 
-    // Compliance filter: exclude military / sensitive airframes
-    fun isCivilCompliant(dbFlags: Int, callsign: String, typeCode: String): Boolean {
-        if ((dbFlags and 1) != 0) return false
-        val cs = callsign.trim().uppercase()
+    fun classifySilhouette(typeCode: String, role: AircraftRole): AircraftSilhouette {
         val tc = typeCode.trim().uppercase()
-        val blockedTypePrefixes = listOf("F15", "F16", "F18", "F22", "F35", "J10", "J11", "J16", "J20", "Y20", "KJ", "H6", "C17", "C130", "KC135", "KC46", "P8", "E3", "E8", "B52", "B1", "B2", "RQ4", "MQ9")
-        if (blockedTypePrefixes.any { tc == it || tc.startsWith(it) }) return false
-        if (cs.startsWith("RCH") || cs.startsWith("CNV") || cs.startsWith("PLAF")) return false
-        return true
-    }
-
-    fun classifySilhouette(typeCode: String, callsign: String): AircraftSilhouette {
-        val tc = typeCode.trim().uppercase()
-        if (tc in bizjetTypes) return AircraftSilhouette.BIZJET
-        if (tc in cargoTypes && (callsign.startsWith("CKK") || callsign.startsWith("CAO") || callsign.startsWith("CSS") || callsign.startsWith("FDX") || callsign.startsWith("UPS") || callsign.startsWith("GTI") || callsign.startsWith("CLX") || tc in setOf("A124", "A3ST", "A337", "BLCF", "MD11", "IL76", "B77F", "A306"))) {
-            return AircraftSilhouette.CARGO
+        if (role == AircraftRole.BIZJET || tc in bizjetTypes) return AircraftSilhouette.BIZJET
+        if (role == AircraftRole.CARGO || role == AircraftRole.MILITARY) {
+            return if (tc in wideTypes || tc == "A306") AircraftSilhouette.CARGO else AircraftSilhouette.NARROW
         }
-        if (tc in wideTypes || tc in cargoTypes) return AircraftSilhouette.QUAD_OR_WIDE
+        if (tc in wideTypes) return AircraftSilhouette.QUAD_OR_WIDE
         return AircraftSilhouette.NARROW
     }
 
@@ -175,7 +220,9 @@ object RarityDatabase {
         registration: String,
         typeCode: String,
         callsign: String,
-        watchedIdentifiers: Set<String>
+        watchedIdentifiers: Set<String>,
+        role: AircraftRole = AircraftRole.PASSENGER,
+        isMilitaryOrGov: Boolean = false
     ): RarityAssessment {
         val reg = registration.trim().uppercase()
         val tc = typeCode.trim().uppercase()
@@ -187,16 +234,45 @@ object RarityDatabase {
         }
 
         val special = specialRegistrations[reg]
+
+        // 1. User's explicit "特别关注" watchlist -> RED (MYTHIC)
         if (matchedWatch != null) {
             val title = special?.title ?: modelNameFor(tc).ifBlank { reg.ifBlank { cs } }
             return RarityAssessment(
-                tier = RarityTier.LEGENDARY,
+                tier = RarityTier.MYTHIC,
                 tagTitle = "★ $title",
                 reason = "特别关注",
                 isWatchedMatch = true
             )
         }
 
+        // 2. World-renowned ultra-rare / military / government VIP / prototype test airframes -> RED (MYTHIC)
+        mythicTypes[tc]?.let { desc ->
+            return RarityAssessment(
+                tier = RarityTier.MYTHIC,
+                tagTitle = desc,
+                reason = when (role) {
+                    AircraftRole.GOVERNMENT_VIP -> "政要专机"
+                    AircraftRole.MILITARY -> "军用特种机型"
+                    else -> "世界瞩目机型"
+                }
+            )
+        }
+
+        if (isMilitaryOrGov || role == AircraftRole.MILITARY || role == AircraftRole.GOVERNMENT_VIP || role == AircraftRole.TEST_OR_SPECIAL) {
+            val desc = special?.title ?: modelNameFor(tc)
+            return RarityAssessment(
+                tier = RarityTier.MYTHIC,
+                tagTitle = desc,
+                reason = when (role) {
+                    AircraftRole.GOVERNMENT_VIP -> "政要/政府专机"
+                    AircraftRole.MILITARY -> "军用公开目标"
+                    else -> "试飞/科研特种机"
+                }
+            )
+        }
+
+        // 3. Curated special liveries
         if (special != null) {
             return RarityAssessment(
                 tier = special.tier,
@@ -213,6 +289,7 @@ object RarityDatabase {
             )
         }
 
+        // 4. Gold (LEGENDARY)
         legendaryTypes[tc]?.let { desc ->
             return RarityAssessment(
                 tier = RarityTier.LEGENDARY,
@@ -221,6 +298,7 @@ object RarityDatabase {
             )
         }
 
+        // 5. Purple (EPIC)
         epicTypes[tc]?.let { desc ->
             return RarityAssessment(
                 tier = RarityTier.EPIC,
@@ -229,18 +307,20 @@ object RarityDatabase {
             )
         }
 
+        // 6. Blue (RARE)
         rareTypes[tc]?.let { desc ->
             return RarityAssessment(
                 tier = RarityTier.RARE,
                 tagTitle = desc,
-                reason = "宽体/货机/公务机"
+                reason = if (role == AircraftRole.CARGO) "货机" else "宽体/公务机"
             )
         }
 
+        // Freighters of narrowbody types (e.g. 738BCF / 734F) still deserve at least COMMON or RARE? Keep common unless widebody/classic
         return RarityAssessment(
             tier = RarityTier.COMMON,
             tagTitle = null,
-            reason = "常规机型"
+            reason = if (role == AircraftRole.CARGO) "常规货机" else "常规机型"
         )
     }
 }

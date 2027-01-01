@@ -29,6 +29,7 @@ data class ApplePalette(
     val accent: Color,
     val switchOn: Color,
     val switchOff: Color,
+    val mythic: Color,
     val legendary: Color,
     val epic: Color,
     val rare: Color,
@@ -36,6 +37,7 @@ data class ApplePalette(
     val destructive: Color
 ) {
     fun colorFor(tier: RarityTier): Color = when (tier) {
+        RarityTier.MYTHIC -> mythic
         RarityTier.LEGENDARY -> legendary
         RarityTier.EPIC -> epic
         RarityTier.RARE -> rare
@@ -57,6 +59,7 @@ val LightApplePalette = ApplePalette(
     accent = Color(0xFF007AFF),
     switchOn = Color(0xFF34C759),
     switchOff = Color(0xFFE9E9EA),
+    mythic = Color(0xFFD70015),
     legendary = Color(0xFFC98A00),
     epic = Color(0xFFAF52DE),
     rare = Color(0xFF007AFF),
@@ -78,6 +81,7 @@ val TrueBlackApplePalette = ApplePalette(
     accent = Color(0xFF0A84FF),
     switchOn = Color(0xFF30D158),
     switchOff = Color(0xFF39393D),
+    mythic = Color(0xFFFF3B30),
     legendary = Color(0xFFFFD60A),
     epic = Color(0xFFBF5AF2),
     rare = Color(0xFF0A84FF),
